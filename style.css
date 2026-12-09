@@ -742,3 +742,273 @@ body.copy-protected #messages-container {
   background: #0284c7;
   color: #fff;
 }
+
+/* ==========================================
+   صلاحيات الأدمن، التدمير الذاتي، وحماية النسخ
+   ========================================== */
+.admin-box {
+  margin: 10px 12px 0;
+  padding: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 14px;
+}
+.admin-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fbbf24;
+  margin-bottom: 8px;
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.admin-btn {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.admin-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fbbf24;
+}
+.admin-btn.danger {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+.admin-btn.danger:hover {
+  background: #ef4444;
+  color: white;
+}
+.ttl-select {
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 6px;
+  font-size: 11px;
+  outline: none;
+}
+
+#security-banner {
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  padding: 5px 10px;
+}
+
+.system-alert-msg {
+  align-self: center;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  font-size: 11.5px;
+  padding: 4px 14px;
+  border-radius: 20px;
+  text-align: center;
+  max-width: 90%;
+}
+
+.ttl-tag {
+  font-size: 10px;
+  color: #fbbf24;
+  margin-left: 4px;
+}
+
+.kick-btn {
+  margin-right: auto;
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: none;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.kick-btn:hover {
+  background: #ef4444;
+  color: white;
+}
+
+body.copy-protected #messages-container {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ==========================================
+   التصويت السريع، لعبة XO، ومشاركة الشاشة
+   ========================================== */
+#poll-modal, #game-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(5px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 15px;
+}
+
+.poll-box {
+  min-width: 220px;
+  max-width: 290px;
+}
+.poll-title {
+  font-weight: 700;
+  font-size: 13.5px;
+  margin-bottom: 8px;
+  color: #fff;
+}
+.poll-option {
+  position: relative;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: 0.15s;
+}
+.poll-option:hover {
+  border-color: var(--accent);
+}
+.poll-option.voted {
+  border-color: #38bdf8;
+}
+.poll-fill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(56, 189, 248, 0.25);
+  transition: width 0.3s ease;
+  z-index: 0;
+}
+.poll-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  gap: 8px;
+}
+.poll-footer {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.xo-board {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 auto;
+  max-width: 240px;
+}
+.xo-cell {
+  aspect-ratio: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.xo-cell:hover {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.1);
+}
+.xo-cell.x { color: #38bdf8; }
+.xo-cell.o { color: #f472b6; }
+
+.call-btn.sharing {
+  background: #22c55e;
+  color: white;
+}
+
+/* ==========================================
+   إصلاح تداخل الشريط العلوي على الموبايل
+   ========================================== */
+.chat-area {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.chat-header {
+  position: relative;
+  flex-shrink: 0;
+  height: auto;
+  min-height: 58px;
+  padding: 8px 10px;
+  gap: 8px;
+  z-index: 10;
+}
+
+#messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding-top: 12px;
+}
+
+@media (max-width: 768px) {
+  .chat-header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .header-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-header-info h3 {
+    font-size: 13.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-actions {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-actions .pill-btn {
+    flex-shrink: 0;
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+}

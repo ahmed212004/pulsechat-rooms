@@ -53,13 +53,7 @@
 
       <input type="password" id="passcode-input" class="login-input" placeholder="كلمة سر الغرفة (مفتاح التشفير) 🔑" autocomplete="off">
       <div id="login-error"></div>
-      <button class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
-
-      <!-- قائمة الغرف الأخيرة -->
-      <div id="recent-rooms-box" style="display:none; margin-top: 14px; text-align: right;">
-        <div style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px;">🕒 غرفك الأخيرة (اضغط للدخول السريع):</div>
-        <div id="recent-rooms-list" class="recent-rooms-list"></div>
-      </div>
+      <button type="button" class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
     </div>
   </div>
 
@@ -77,24 +71,8 @@
         <label class="avatar-opt" title="ارفع صورة من جهازك" style="font-size: 16px;">📷<input type="file" id="modal-avatar-upload" accept="image/*" style="display:none;"></label>
       </div>
       <div style="display: flex; gap: 8px; margin-top: 12px;">
-        <button class="btn-primary" id="save-avatar-btn" style="margin:0;">حفظ الصورة</button>
-        <button class="pill-btn" id="close-avatar-modal" style="padding: 10px 16px;">إلغاء</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- نافذة إنشاء تصويت سريع -->
-  <div id="poll-modal">
-    <div class="modal-card">
-      <h3 style="margin-bottom: 10px; color: var(--accent);">📊 إنشاء تصويت سريع</h3>
-      <input type="text" id="poll-question-input" class="login-input" placeholder="اكتب سؤال التصويت هنا..." maxlength="80">
-      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الأول (مطلوب)" maxlength="40">
-      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الثاني (مطلوب)" maxlength="40">
-      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الثالث (اختياري)" maxlength="40">
-      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الرابع (اختياري)" maxlength="40">
-      <div style="display: flex; gap: 8px; margin-top: 8px;">
-        <button class="btn-primary" id="send-poll-btn" style="margin:0;">نشر التصويت 📊</button>
-        <button class="pill-btn" id="close-poll-modal" style="padding: 10px 16px;">إلغاء</button>
+        <button type="button" class="btn-primary" id="save-avatar-btn" style="margin:0;">حفظ الصورة</button>
+        <button type="button" class="pill-btn" id="close-avatar-modal" style="padding: 10px 16px;">إلغاء</button>
       </div>
     </div>
   </div>
@@ -104,7 +82,7 @@
     <div class="seen-card">
       <div class="seen-header">
         <h4>✓✓ تفاصيل المشاهدة</h4>
-        <button id="close-seen-modal" style="background:none; border:none; color:#f87171; font-size:18px; cursor:pointer;">✕</button>
+        <button type="button" id="close-seen-modal" style="background:none; border:none; color:#f87171; font-size:18px; cursor:pointer;">✕</button>
       </div>
       <div class="seen-list" id="seen-list-content"></div>
     </div>
@@ -121,8 +99,40 @@
         <span>🎂 مناسبة سنوية متكررة</span>
       </label>
       <div style="display: flex; gap: 8px; margin-top: 10px;">
-        <button class="btn-primary" id="save-countdown-btn" style="margin:0;">إضافة للقائمة</button>
-        <button class="pill-btn" id="close-countdown-btn" style="padding: 10px 16px;">إلغاء</button>
+        <button type="button" class="btn-primary" id="save-countdown-btn" style="margin:0;">إضافة للقائمة</button>
+        <button type="button" class="pill-btn" id="close-countdown-btn" style="padding: 10px 16px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة إنشاء تصويت سريع -->
+  <div id="poll-modal">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 12px; color: var(--accent);">📊 إنشاء تصويت سريع</h3>
+      <input type="text" id="poll-question-input" class="login-input" placeholder="اكتب سؤال التصويت (مثلاً: نتفرج على إيه؟)" maxlength="80">
+      <input type="text" id="poll-opt-1" class="login-input" placeholder="الخيار الأول" maxlength="40">
+      <input type="text" id="poll-opt-2" class="login-input" placeholder="الخيار الثاني" maxlength="40">
+      <input type="text" id="poll-opt-3" class="login-input" placeholder="الخيار الثالث (اختياري)" maxlength="40">
+      <input type="text" id="poll-opt-4" class="login-input" placeholder="الخيار الرابع (اختياري)" maxlength="40">
+      <div style="display: flex; gap: 8px; margin-top: 10px;">
+        <button type="button" class="btn-primary" id="send-poll-btn" style="margin:0;">نشر التصويت 📊</button>
+        <button type="button" class="pill-btn" id="close-poll-btn" style="padding: 10px 16px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة لعبة XO لايف -->
+  <div id="game-modal">
+    <div class="modal-card" style="max-width: 340px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; color: var(--accent);">🎮 لعبة XO لايف</h3>
+        <button type="button" class="pill-btn" id="close-game-btn" style="color:#f87171;">✕</button>
+      </div>
+      <div id="xo-status" style="font-size: 13px; margin-bottom: 10px; color: var(--text-main); font-weight: 700;">جاري التحميل...</div>
+      <div class="xo-players" id="xo-players-info" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 10px;"></div>
+      <div class="xo-board" id="xo-board"></div>
+      <div style="display: flex; gap: 8px; margin-top: 12px;">
+        <button type="button" class="btn-primary" id="xo-reset-btn" style="margin:0; padding: 8px;">🔄 جولة جديدة</button>
       </div>
     </div>
   </div>
@@ -134,8 +144,8 @@
         <h4>🖌️ سبورة رسم مشتركة (لايف)</h4>
         <div class="board-tools">
           <input type="color" id="board-color" value="#38bdf8" title="لون القلم">
-          <button class="pill-btn" id="board-clear-btn">🗑️ مسح</button>
-          <button class="pill-btn" id="close-board-btn" style="color:#f87171;">✕</button>
+          <button type="button" class="pill-btn" id="board-clear-btn">🗑️ مسح</button>
+          <button type="button" class="pill-btn" id="close-board-btn" style="color:#f87171;">✕</button>
         </div>
       </div>
       <canvas id="shared-canvas" width="500" height="340"></canvas>
@@ -181,7 +191,7 @@
             <span style="font-size: 10.5px; color: var(--accent);">✏️ تغيير الصورة</span>
           </div>
         </div>
-        <button class="pill-btn mobile-only" id="close-sidebar">✕</button>
+        <button type="button" class="pill-btn mobile-only" id="close-sidebar">✕</button>
       </div>
 
       <!-- كارت دعوة الأصدقاء للغرفة -->
@@ -193,7 +203,7 @@
         <button type="button" id="share-room-btn" class="btn-primary" style="padding:7px; font-size:12.5px; margin:0;">🔗 نسخ رابط الدعوة للغرفة</button>
       </div>
 
-      <!-- لوحة تحكم الأدمن -->
+      <!-- لوحة تحكم الأدمن (تظهر لمنشئ الغرفة فقط) -->
       <div class="admin-box" id="admin-panel" style="display:none;">
         <div class="admin-title">👑 لوحة تحكم الأدمن</div>
         <div class="admin-grid">
@@ -242,47 +252,31 @@
     <main class="chat-area">
       <div class="chat-header">
         <div class="header-left">
-          <button class="pill-btn mobile-only" id="open-sidebar">👥 <span id="mob-online-badge">0</span></button>
+          <button type="button" class="pill-btn mobile-only" id="open-sidebar">👥 <span id="mob-online-badge">0</span></button>
           <div class="avatar" id="header-my-avatar" style="background: var(--accent); width: 36px; height: 36px; cursor: pointer;" title="تغيير صورتك">
             <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M8 20H13L16 12L22 28L25 20H32" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
           <div class="chat-header-info">
-            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
+            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator" title="حالة الغرفة"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
             <span id="status-subtitle">● جاري الاتصال...</span>
           </div>
         </div>
         <div class="header-actions">
-          <button class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
-          <button class="pill-btn" id="search-toggle-btn" title="بحث في الرسائل">🔍</button>
-          <button class="pill-btn" id="poll-btn" title="إنشاء تصويت سريع">📊</button>
-          <button class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
-          <button class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
-          <button class="pill-btn" id="voice-call-btn" title="مكالمة صوتية">📞</button>
-          <button class="pill-btn" id="video-call-btn" title="مكالمة فيديو">📹</button>
-          <button class="pill-btn" id="board-btn" title="سبورة رسم مشتركة">🖌️</button>
-          <button class="pill-btn" id="music-btn" title="مشاركة Spotify / SoundCloud">🎧</button>
-          <button class="pill-btn" id="yt-btn" title="مشاهدة يوتيوب سوا">📺</button>
-          <button class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
-          <button class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
+          <button type="button" class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
+          <button type="button" class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
+          <button type="button" class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
+          <button type="button" class="pill-btn" id="voice-call-btn" title="مكالمة صوتية">📞</button>
+          <button type="button" class="pill-btn" id="video-call-btn" title="مكالمة فيديو">📹</button>
+          <button type="button" class="pill-btn" id="game-btn" title="لعبة XO لايف">🎮</button>
+          <button type="button" class="pill-btn" id="poll-btn" title="إنشاء تصويت سريع">📊</button>
+          <button type="button" class="pill-btn" id="board-btn" title="سبورة رسم مشتركة">🖌️</button>
+          <button type="button" class="pill-btn" id="music-btn" title="مشاركة Spotify / SoundCloud">🎧</button>
+          <button type="button" class="pill-btn" id="yt-btn" title="مشاهدة يوتيوب سوا">📺</button>
+          <button type="button" class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
+          <button type="button" class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
         </div>
-      </div>
-
-      <!-- شريط البحث السريع -->
-      <div id="search-bar" style="display:none;">
-        <input type="text" id="search-input" placeholder="ابحث في رسائل الغرفة...">
-        <span id="search-count" style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></span>
-        <button type="button" id="close-search-btn" style="background:none; border:none; color:#f87171; font-size:16px; cursor:pointer;">✕</button>
-      </div>
-
-      <!-- شريط الرسالة المثبتة -->
-      <div id="pinned-bar" style="display:none;">
-        <div class="pinned-content">
-          <span style="color:var(--accent); font-weight:700; font-size:11.5px;">📌 رسالة مثبتة (<span id="pinned-sender"></span>):</span>
-          <div id="pinned-text" class="pinned-text"></div>
-        </div>
-        <button type="button" id="unpin-btn" title="إلغاء التثبيت" style="background:none; border:none; color:#f87171; font-size:15px; cursor:pointer;">✕</button>
       </div>
 
       <!-- شريط تنبيه وضع الحماية أو التدمير الذاتي -->
@@ -290,19 +284,19 @@
 
       <!-- شريط يوتيوب -->
       <div id="yt-bar">
-        <button class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
+        <button type="button" class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
         <iframe id="yt-frame" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
       </div>
 
       <!-- شريط الأغاني (Spotify / SoundCloud) -->
       <div id="music-bar">
-        <button class="yt-close" id="music-close">✕ إغلاق الصوت</button>
+        <button type="button" class="yt-close" id="music-close">✕ إغلاق الصوت</button>
         <iframe id="music-frame" src="" allow="autoplay; encrypted-media"></iframe>
       </div>
 
       <div id="messages-container"></div>
 
-      <button id="scroll-bottom-btn" title="الرسائل الجديدة">
+      <button type="button" id="scroll-bottom-btn" title="الرسائل الجديدة">
         ⬇
         <span id="unread-badge">0</span>
       </button>
@@ -320,13 +314,13 @@
         <span>🎉</span><span>🤔</span><span>👀</span><span>💯</span><span>🚀</span><span>☕</span>
       </div>
 
-      <form class="input-bar" id="chat-form">
+      <form class="input-bar" id="chat-form" onsubmit="return false;">
         <button type="button" class="icon-btn" id="emoji-btn">😊</button>
         <button type="button" class="icon-btn" id="img-btn">🖼️</button>
         <input type="file" id="img-input" accept="image/*" style="display: none;">
         <input type="text" id="msg-input" placeholder="اكتب رسالة مشفرة..." autocomplete="off">
         <button type="button" class="icon-btn" id="mic-btn" title="تسجيل ريكورد">🎤</button>
-        <button type="submit" class="send-btn">➤</button>
+        <button type="submit" class="send-btn" id="send-msg-btn">➤</button>
       </form>
     </main>
   </div>

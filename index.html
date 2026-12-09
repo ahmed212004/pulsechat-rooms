@@ -170,6 +170,26 @@
         <button type="button" id="share-room-btn" class="btn-primary" style="padding:7px; font-size:12.5px; margin:0;">🔗 نسخ رابط الدعوة للغرفة</button>
       </div>
 
+      <!-- لوحة تحكم الأدمن (تظهر لمنشئ الغرفة فقط) -->
+      <div class="admin-box" id="admin-panel" style="display:none;">
+        <div class="admin-title">👑 لوحة تحكم الأدمن</div>
+        <div class="admin-grid">
+          <button type="button" id="toggle-lock-btn" class="admin-btn">🔓 الغرفة مفتوحة</button>
+          <button type="button" id="toggle-shield-btn" class="admin-btn">🛡️ حماية النسخ: مغلقة</button>
+        </div>
+        <div style="margin-top: 6px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+          <span style="font-size:11px; color:var(--text-muted);">⏳ التدمير الذاتي:</span>
+          <select id="ttl-select" class="ttl-select">
+            <option value="0">مغلق (دائم)</option>
+            <option value="10">10 ثواني</option>
+            <option value="60">دقيقة واحدة</option>
+            <option value="300">5 دقائق</option>
+            <option value="3600">ساعة واحدة</option>
+          </select>
+        </div>
+        <button type="button" id="nuke-room-btn" class="admin-btn danger" style="width:100%; margin-top:6px;">💣 مسح كل رسائل الغرفة</button>
+      </div>
+
       <div class="stats-box">
         <div>إجمالي الرسايل: <strong id="sidebar-total-msgs">0</strong></div>
         <div>غير مقروء: <strong id="sidebar-unread-msgs" style="color:#ef4444;">0</strong></div>
@@ -190,7 +210,7 @@
         </div>
       </div>
 
-      <div class="e2e-badge">🔐 غرفة معزولة ومشفرة E2E</div>
+      <div class="e2e-badge" id="room-security-badge">🔐 غرفة معزولة ومشفرة E2E</div>
 
       <div class="section-title">المتواجدون في الغرفة الآن</div>
       <div class="users-list" id="online-users-list"></div>
@@ -206,7 +226,7 @@
             </svg>
           </div>
           <div class="chat-header-info">
-            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
+            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator" title="حالة الغرفة"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
             <span id="status-subtitle">● جاري الاتصال...</span>
           </div>
         </div>
@@ -223,6 +243,9 @@
           <button class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
         </div>
       </div>
+
+      <!-- شريط تنبيه وضع الحماية أو التدمير الذاتي -->
+      <div id="security-banner" style="display:none;"></div>
 
       <!-- شريط يوتيوب -->
       <div id="yt-bar">

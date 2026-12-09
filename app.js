@@ -4,9 +4,9 @@ import { getFirestore, collection, addDoc, setDoc, getDoc, getDocs, updateDoc, d
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 
 // ==========================================
-// 1. الإعدادات الأساسية للمشروع الجديد (pulsechatrooms)
+// 1. الإعدادات الأساسية للمشروع (pulsechatrooms)
 // ==========================================
-const VAPID_PUBLIC_KEY = ""; // اختياري: ضع مفتاح Web Push من Firebase Cloud Messaging هنا
+const VAPID_PUBLIC_KEY = "";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDD0Sd9hCuALO6c92cOkM5WWnaJlJChuIk",
@@ -29,7 +29,12 @@ let latestSnapshotDocs = [];
 let currentUser = JSON.parse(localStorage.getItem("pulse_rooms_user"));
 let chatStarted = false;
 
+// حالة الغرفة وصلاحيات الأدمن
+let isRoomAdmin = false;
+let roomSettings = { isLocked: false, copyProtection: false, ttlSeconds: 0, adminId: "" };
+
 // مسارات الغرفة المعزولة في Firestore
+const roomDoc = () => doc(db, "rooms", currentUser.roomCode);
 const roomUsersCol = () => collection(db, "rooms", currentUser.roomCode, "users");
 const roomUserDoc = (uid) => doc(db, "rooms", currentUser.roomCode, "users", uid);
 const roomMsgsCol = () => collection(db, "rooms", currentUser.roomCode, "messages");
@@ -37,14 +42,12 @@ const roomMsgDoc = (mid) => doc(db, "rooms", currentUser.roomCode, "messages", m
 const roomFeatureDoc = (feat) => doc(db, "rooms", currentUser.roomCode, "features", feat);
 const getNtfyTopic = () => `https://ntfy.sh/pulserooms_${currentUser.roomCode.toLowerCase()}`;
 
-// تعبئة كود الغرفة تلقائياً لو المستخدم جاي من رابط دعوة (?room=XYZ)
 const urlParams = new URLSearchParams(window.location.search);
 const invitedRoom = urlParams.get("room");
 if (invitedRoom) {
   document.getElementById("room-code-input").value = invitedRoom.toUpperCase();
 }
 
-// زرار توليد كود غرفة عشوائي
 document.getElementById("gen-room-btn").onclick = () => {
   const randomCode = "RM-" + Math.random().toString(36).substring(2, 7).toUpperCase();
   document.getElementById("room-code-input").value = randomCode;
@@ -246,7 +249,7 @@ function refreshMyAvatarUI() {
 }
 
 // ==========================================
-// 5. إنشاء / دخول الغرفة ومشاركة الرابط
+// 5. إنشاء / دخول الغرفة وصلاحيات الأدمن والحماية
 // ==========================================
 let onlineCountText = "● متصل", typingUsers = [];
 
@@ -282,6 +285,100 @@ function copyInviteLink() {
 }
 document.getElementById("share-room-btn").onclick = copyInviteLink;
 document.getElementById("copy-link-header-btn").onclick = copyInviteLink;
+
+// إرسال تنبيه نظام داخل الشات (عند القفل أو محاولة النسخ أو الطرد)
+async function sendSystemAlert(alertText) {
+  if (!currentUser) return;
+  const encrypted = await encryptText(alertText);
+  await addDoc(roomMsgsCol(), {
+    isSystem: true,
+    text: encrypted,
+    senderId: currentUser.id,
+    senderName: currentUser.name,
+    createdAt: serverTimestamp()
+  });
+}
+
+// أزرار تحكم الأدمن
+document.getElementById("toggle-lock-btn").onclick = async () => {
+  if (!isRoomAdmin) return;
+  const nextState = !roomSettings.isLocked;
+  await updateDoc(roomDoc(), { isLocked: nextState });
+  await sendSystemAlert(nextState ? "🔒 قام الأدمن بقفل الغرفة (ممنوع انضمام أعضاء جدد)" : "🔓 قام الأدمن بفتح الغرفة للانضمام");
+};
+
+document.getElementById("toggle-shield-btn").onclick = async () => {
+  if (!isRoomAdmin) return;
+  const nextState = !roomSettings.copyProtection;
+  await updateDoc(roomDoc(), { copyProtection: nextState });
+  await sendSystemAlert(nextState ? "🛡️ فعّل الأدمن وضع الحماية (منع النسخ + كشف الخروج ولقطات الشاشة)" : "🛡️ أوقف الأدمن وضع الحماية المشددة");
+};
+
+document.getElementById("ttl-select").onchange = async (e) => {
+  if (!isRoomAdmin) return;
+  const sec = Number(e.target.value);
+  await updateDoc(roomDoc(), { ttlSeconds: sec });
+  const label = e.target.options[e.target.selectedIndex].text;
+  await sendSystemAlert(sec > 0 ? `⏳ فعّل الأدمن التدمير الذاتي للرسائل بعد (${label})` : "⏳ أوقف الأدمن التدمير الذاتي للرسائل");
+};
+
+document.getElementById("nuke-room-btn").onclick = async () => {
+  if (!isRoomAdmin) return;
+  if (!confirm("⚠️ هل أنت متأكد من مسح جميع رسائل الغرفة نهائياً؟")) return;
+  const snap = await getDocs(roomMsgsCol());
+  const deletes = [];
+  snap.forEach(d => deletes.push(deleteDoc(d.ref)));
+  await Promise.all(deletes);
+  await sendSystemAlert("💣 قام الأدمن بمسح سجل الغرفة بالكامل");
+};
+
+window.kickMember = async (targetUserId, targetName) => {
+  if (!isRoomAdmin || targetUserId === currentUser.id) return;
+  if (!confirm(`طرد ${targetName} من الغرفة؟`)) return;
+  await updateDoc(roomUserDoc(targetUserId), { kicked: true, lastActive: 0 });
+  await sendSystemAlert(`🚫 قام الأدمن بطرد (${targetName}) من الغرفة`);
+};
+
+// مراقبة محاولات النسخ / كليك يمين / تصوير الشاشة عند تفعيل وضع الحماية
+let lastAlertAt = 0;
+function triggerSecurityWarning(reason) {
+  if (!roomSettings.copyProtection || !currentUser) return;
+  const now = Date.now();
+  if (now - lastAlertAt < 8000) return; // منع تكرار التنبيه في أقل من 8 ثواني
+  lastAlertAt = now;
+  sendSystemAlert(`⚠️ تنبيه حماية: ${currentUser.name} ${reason}`);
+}
+
+document.addEventListener("copy", (e) => {
+  if (roomSettings.copyProtection) {
+    e.preventDefault();
+    triggerSecurityWarning("حاول نسخ نص من المحادثة!");
+  }
+});
+
+document.addEventListener("contextmenu", (e) => {
+  if (roomSettings.copyProtection && e.target.closest("#messages-container")) {
+    e.preventDefault();
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  if (roomSettings.copyProtection && e.key === "PrintScreen") {
+    triggerSecurityWarning("ضغط على زر تصوير الشاشة (Screenshot)!");
+  }
+});
+
+// فحص دوري لمسح الرسائل ذاتية التدمير المنتهية الصلاحية
+setInterval(() => {
+  if (!currentUser || !latestSnapshotDocs.length) return;
+  const now = Date.now();
+  latestSnapshotDocs.forEach(docSnap => {
+    const m = docSnap.data();
+    if (m.expiresAt && now >= m.expiresAt) {
+      deleteDoc(roomMsgDoc(docSnap.id)).catch(() => {});
+    }
+  });
+}, 2000);
 
 async function initUserSession(user) {
   await deriveEncryptionKey(user.roomCode, user.roomPasscode);
@@ -329,25 +426,41 @@ async function attemptLogin() {
     const passHash = await hashPasscode(roomCode, roomPass);
     const rRef = doc(db, "rooms", roomCode);
     const rSnap = await getDoc(rRef);
+    const accountId = "usr_" + encodeURIComponent(name.toLowerCase());
 
     if (rSnap.exists()) {
-      if (rSnap.data().passHash !== passHash) {
+      const rData = rSnap.data();
+      if (rData.passHash !== passHash) {
         errEl.textContent = "❌ كلمة سر الغرفة دي غير صحيحة!";
         errEl.style.display = "block";
         btn.disabled = false;
         btn.textContent = "دخول / إنشاء الغرفة 🔐";
         return;
       }
+      // التحقق إذا كانت الغرفة مقفولة من الأدمن أمام الأعضاء الجدد
+      const uCheck = await getDoc(doc(db, "rooms", roomCode, "users", accountId));
+      const isExistingMember = uCheck.exists() && !uCheck.data().kicked;
+      if (rData.isLocked && rData.adminId !== accountId && !isExistingMember) {
+        errEl.textContent = "🔒 عذراً، هذه الغرفة مقفولة حالياً من قِبل الأدمن!";
+        errEl.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "دخول / إنشاء الغرفة 🔐";
+        return;
+      }
     } else {
+      // إنشاء الغرفة وتعيين المنشئ كأدمن
       await setDoc(rRef, {
         code: roomCode,
         passHash,
+        adminId: accountId,
         createdBy: name,
+        isLocked: false,
+        copyProtection: false,
+        ttlSeconds: 0,
         createdAt: serverTimestamp()
       });
     }
 
-    const accountId = "usr_" + encodeURIComponent(name.toLowerCase());
     const uRef = doc(db, "rooms", roomCode, "users", accountId);
     const uSnap = await getDoc(uRef);
     let finalAvatar = selectedAvatar;
@@ -356,7 +469,7 @@ async function attemptLogin() {
       finalAvatar = uSnap.data().avatar;
     }
 
-    await setDoc(uRef, { name, avatar: finalAvatar, lastActive: Date.now(), isTyping: false }, { merge: true });
+    await setDoc(uRef, { name, avatar: finalAvatar, lastActive: Date.now(), isTyping: false, kicked: false }, { merge: true });
 
     currentUser = { id: accountId, name, avatar: finalAvatar, roomCode, roomPasscode: roomPass };
     localStorage.setItem("pulse_rooms_user", JSON.stringify(currentUser));
@@ -413,7 +526,7 @@ function markAllVisibleMessagesAsSeen() {
   if (!currentUser || document.hidden || !latestSnapshotDocs.length) return;
   latestSnapshotDocs.forEach(docSnap => {
     const m = docSnap.data(), id = docSnap.id;
-    if (m.senderId === currentUser.id || markedAsSeenIds.has(id)) return;
+    if (m.isSystem || m.senderId === currentUser.id || markedAsSeenIds.has(id)) return;
     if (m.seenBy?.[currentUser.id]) { markedAsSeenIds.add(id); return; }
     markedAsSeenIds.add(id);
     updateDoc(roomMsgDoc(id), {
@@ -476,7 +589,7 @@ function calculateStreak(docs) {
   const daysSet = new Set();
   docs.forEach(d => {
     const ts = d.data().createdAt;
-    if (ts) {
+    if (ts && !d.data().isSystem) {
       const dt = ts.toDate();
       daysSet.add(`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`);
     }
@@ -936,6 +1049,7 @@ async function sendMessage(text, image = null, audio = null) {
   if (text) triggerScreenEffect(text);
   const encryptedText = text ? await encryptText(text) : "";
   const encryptedReply = replyToData ? { name: replyToData.name, text: await encryptText(replyToData.text) } : null;
+  const expiresAt = roomSettings.ttlSeconds > 0 ? Date.now() + (roomSettings.ttlSeconds * 1000) : null;
 
   const payload = {
     text: encryptedText,
@@ -944,6 +1058,7 @@ async function sendMessage(text, image = null, audio = null) {
     replyTo: encryptedReply,
     reactions: {},
     seenBy: {},
+    expiresAt,
     senderId: currentUser.id,
     senderName: currentUser.name,
     senderAvatar: currentUser.avatar,
@@ -974,9 +1089,52 @@ chatForm.onsubmit = async (e) => {
 };
 
 // ==========================================
-// 9. الاستماع المباشر لعناصر الغرفة المعزولة
+// 9. الاستماع المباشر لعناصر الغرفة وإعدادات الأمان
 // ==========================================
 function startChatListeners() {
+  // الاستماع لإعدادات الغرفة وصلاحيات الأدمن
+  onSnapshot(roomDoc(), (d) => {
+    if (!d.exists()) return;
+    const data = d.data();
+    roomSettings = {
+      isLocked: !!data.isLocked,
+      copyProtection: !!data.copyProtection,
+      ttlSeconds: Number(data.ttlSeconds || 0),
+      adminId: data.adminId || ""
+    };
+
+    isRoomAdmin = roomSettings.adminId === currentUser.id;
+    document.getElementById("admin-panel").style.display = isRoomAdmin ? "block" : "none";
+
+    // تحديث أزرار الأدمن
+    const lockBtn = document.getElementById("toggle-lock-btn");
+    lockBtn.textContent = roomSettings.isLocked ? "🔒 الغرفة مقفولة" : "🔓 الغرفة مفتوحة";
+    lockBtn.classList.toggle("active", roomSettings.isLocked);
+
+    const shieldBtn = document.getElementById("toggle-shield-btn");
+    shieldBtn.textContent = roomSettings.copyProtection ? "🛡️ الحماية: مفعلة" : "🛡️ الحماية: مغلقة";
+    shieldBtn.classList.toggle("active", roomSettings.copyProtection);
+
+    document.getElementById("ttl-select").value = String(roomSettings.ttlSeconds);
+    document.getElementById("lock-indicator").textContent = roomSettings.isLocked ? "🔒" : "";
+    document.body.classList.toggle("copy-protected", roomSettings.copyProtection);
+
+    // تحديث شريط التنبيه العلوي للجميع
+    const banner = document.getElementById("security-banner");
+    const alerts = [];
+    if (roomSettings.isLocked) alerts.push("🔒 الغرفة مقفولة أمام الأعضاء الجدد");
+    if (roomSettings.copyProtection) alerts.push("🛡️ وضع الحماية مفعل (ممنوع النسخ أو تصوير الشاشة)");
+    if (roomSettings.ttlSeconds > 0) alerts.push(`⏳ التدمير الذاتي مفعل (${roomSettings.ttlSeconds} ثانية)`);
+
+    if (alerts.length > 0) {
+      banner.style.display = "block";
+      banner.textContent = alerts.join("  |  ");
+    } else {
+      banner.style.display = "none";
+    }
+  });
+
+  // مراقبة الأعضاء وطرد من يتم استبعاده
   onSnapshot(roomUsersCol(), (snap) => {
     const list = document.getElementById("online-users-list");
     list.innerHTML = "";
@@ -986,17 +1144,30 @@ function startChatListeners() {
 
     snap.forEach(d => {
       const u = d.data();
+      if (d.id === currentUser.id && u.kicked) {
+        alert("🚫 تم استبعادك من الغرفة بواسطة الأدمن.");
+        localStorage.removeItem("pulse_rooms_user");
+        window.location.href = window.location.pathname;
+        return;
+      }
+
       if (u.avatar) userAvatarsMap[d.id] = u.avatar;
-      if ((now - (u.lastActive || 0)) < 35000) {
+      if ((now - (u.lastActive || 0)) < 35000 && !u.kicked) {
         activeCount++;
         if (u.isTyping && currentUser && d.id !== currentUser.id) typingUsers.push(u.name);
+        const isTargetAdmin = d.id === roomSettings.adminId;
+        const kickHTML = (isRoomAdmin && d.id !== currentUser.id)
+          ? `<button type="button" class="kick-btn" onclick="kickMember('${d.id}', '${u.name.replace(/'/g, "\\'")}')" title="طرد من الغرفة">طرد</button>`
+          : "";
+
         list.innerHTML += `
           <div class="chat-item">
             <div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot"></div></div>
             <div>
-              <div class="chat-name">${u.name}</div>
+              <div class="chat-name">${u.name} ${isTargetAdmin ? "👑" : ""}</div>
               <div class="chat-status">${u.isTyping ? "✍️ يكتب الآن..." : "متصل الآن"}</div>
             </div>
+            ${kickHTML}
           </div>`;
       }
     });
@@ -1086,9 +1257,21 @@ function startChatListeners() {
 
     for (const docSnap of snapshot.docs) {
       const m = docSnap.data(), id = docSnap.id;
+      if (m.expiresAt && Date.now() >= m.expiresAt) continue;
       messagesCache[id] = m;
 
       const plainText = await decryptText(m.text);
+
+      // عرض رسائل النظام (قفل الغرفة / تنبيه حماية / طرد)
+      if (m.isSystem) {
+        const sysDiv = document.createElement("div");
+        sysDiv.className = "system-alert-msg";
+        sysDiv.textContent = plainText;
+        fragment.appendChild(sysDiv);
+        knownMessageIds.add(id);
+        continue;
+      }
+
       const plainReplyText = m.replyTo ? await decryptText(m.replyTo.text) : "";
       const isMe = currentUser && m.senderId === currentUser.id;
       const isNew = !firstLoad && !knownMessageIds.has(id);
@@ -1115,6 +1298,7 @@ function startChatListeners() {
       const seenEntries = m.seenBy ? Object.keys(m.seenBy).filter(uid => uid !== m.senderId) : [];
       const isSeen = seenEntries.length > 0;
       const ticksHTML = isMe ? `<span class="ticks ${isSeen ? "seen" : "sent"}" onclick="showSeenDetails('${id}')" title="اضغط لمعرفة من شاهدها">${isSeen ? "✓✓" : "✓"}</span>` : "";
+      const ttlTagHTML = m.expiresAt ? `<span class="ttl-tag" title="رسالة ذاتية التدمير">⏳</span>` : "";
 
       const time = m.createdAt ? new Date(m.createdAt.toDate()).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : "الآن";
       const reactCounts = {};
@@ -1136,13 +1320,13 @@ function startChatListeners() {
             ${m.image ? `<img src="${m.image}" class="msg-img" onclick="window.open(this.src)">` : ""}
             ${m.audio ? `<audio controls src="${m.audio}" class="msg-audio"></audio>` : ""}
             ${reactHTML ? `<div class="reactions-bar">${reactHTML}</div>` : ""}
-            <div class="msg-meta"><span>${time}</span>${ticksHTML}</div>
+            <div class="msg-meta">${ttlTagHTML}<span>${time}</span>${ticksHTML}</div>
           </div>
           <div class="msg-actions">
             <button class="act-btn" onclick="openReactMenu(event, '${id}')" title="رياكت">+😊</button>
             <button class="act-btn" onclick="setReply('${safeName}', '${safeText}')" title="رد">↩ رد</button>
             ${isMe ? `<button class="act-btn" onclick="showSeenDetails('${id}')" title="تفاصيل المشاهدة">👁️ ${seenEntries.length}</button>` : ""}
-            ${isMe ? `<button class="act-btn" onclick="deleteMsg('${id}')" title="حذف">🗑️</button>` : ""}
+            ${(isMe || isRoomAdmin) ? `<button class="act-btn" onclick="deleteMsg('${id}')" title="حذف">🗑️</button>` : ""}
           </div>
         </div>`;
       fragment.appendChild(wrapper);

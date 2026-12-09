@@ -54,6 +54,12 @@
       <input type="password" id="passcode-input" class="login-input" placeholder="كلمة سر الغرفة (مفتاح التشفير) 🔑" autocomplete="off">
       <div id="login-error"></div>
       <button class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
+
+      <!-- قائمة الغرف الأخيرة -->
+      <div id="recent-rooms-box" style="display:none; margin-top: 14px; text-align: right;">
+        <div style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px;">🕒 غرفك الأخيرة (اضغط للدخول السريع):</div>
+        <div id="recent-rooms-list" class="recent-rooms-list"></div>
+      </div>
     </div>
   </div>
 
@@ -73,6 +79,22 @@
       <div style="display: flex; gap: 8px; margin-top: 12px;">
         <button class="btn-primary" id="save-avatar-btn" style="margin:0;">حفظ الصورة</button>
         <button class="pill-btn" id="close-avatar-modal" style="padding: 10px 16px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة إنشاء تصويت سريع -->
+  <div id="poll-modal">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 10px; color: var(--accent);">📊 إنشاء تصويت سريع</h3>
+      <input type="text" id="poll-question-input" class="login-input" placeholder="اكتب سؤال التصويت هنا..." maxlength="80">
+      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الأول (مطلوب)" maxlength="40">
+      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الثاني (مطلوب)" maxlength="40">
+      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الثالث (اختياري)" maxlength="40">
+      <input type="text" class="login-input poll-opt-input" placeholder="الخيار الرابع (اختياري)" maxlength="40">
+      <div style="display: flex; gap: 8px; margin-top: 8px;">
+        <button class="btn-primary" id="send-poll-btn" style="margin:0;">نشر التصويت 📊</button>
+        <button class="pill-btn" id="close-poll-modal" style="padding: 10px 16px;">إلغاء</button>
       </div>
     </div>
   </div>
@@ -120,7 +142,7 @@
     </div>
   </div>
 
-  <!-- نافذة المكالمة (صوت / فيديو) -->
+  <!-- نافذة المكالمة (صوت / فيديو / مشاركة شاشة) -->
   <div id="call-modal">
     <div class="call-card">
       <div class="call-header">
@@ -134,6 +156,7 @@
       <div class="call-controls">
         <button type="button" class="call-btn" id="toggle-mic-btn" title="كتم الصوت">🎤</button>
         <button type="button" class="call-btn" id="toggle-cam-btn" title="إيقاف الكاميرا">📷</button>
+        <button type="button" class="call-btn" id="share-screen-btn" title="مشاركة الشاشة">🖥️</button>
         <button type="button" class="call-btn accept" id="accept-call-btn" style="display:none;" title="رد">📞</button>
         <button type="button" class="call-btn hangup" id="hangup-call-btn" title="إنهاء">📵</button>
       </div>
@@ -170,12 +193,12 @@
         <button type="button" id="share-room-btn" class="btn-primary" style="padding:7px; font-size:12.5px; margin:0;">🔗 نسخ رابط الدعوة للغرفة</button>
       </div>
 
-      <!-- لوحة تحكم الأدمن (تظهر لمنشئ الغرفة فقط) -->
+      <!-- لوحة تحكم الأدمن -->
       <div class="admin-box" id="admin-panel" style="display:none;">
         <div class="admin-title">👑 لوحة تحكم الأدمن</div>
         <div class="admin-grid">
           <button type="button" id="toggle-lock-btn" class="admin-btn">🔓 الغرفة مفتوحة</button>
-          <button type="button" id="toggle-shield-btn" class="admin-btn">🛡️ حماية النسخ: مغلقة</button>
+          <button type="button" id="toggle-shield-btn" class="admin-btn">🛡️ منع النسخ: مغلق</button>
         </div>
         <div style="margin-top: 6px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
           <span style="font-size:11px; color:var(--text-muted);">⏳ التدمير الذاتي:</span>
@@ -226,12 +249,14 @@
             </svg>
           </div>
           <div class="chat-header-info">
-            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator" title="حالة الغرفة"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
+            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
             <span id="status-subtitle">● جاري الاتصال...</span>
           </div>
         </div>
         <div class="header-actions">
           <button class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
+          <button class="pill-btn" id="search-toggle-btn" title="بحث في الرسائل">🔍</button>
+          <button class="pill-btn" id="poll-btn" title="إنشاء تصويت سريع">📊</button>
           <button class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
           <button class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
           <button class="pill-btn" id="voice-call-btn" title="مكالمة صوتية">📞</button>
@@ -242,6 +267,22 @@
           <button class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
           <button class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
         </div>
+      </div>
+
+      <!-- شريط البحث السريع -->
+      <div id="search-bar" style="display:none;">
+        <input type="text" id="search-input" placeholder="ابحث في رسائل الغرفة...">
+        <span id="search-count" style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></span>
+        <button type="button" id="close-search-btn" style="background:none; border:none; color:#f87171; font-size:16px; cursor:pointer;">✕</button>
+      </div>
+
+      <!-- شريط الرسالة المثبتة -->
+      <div id="pinned-bar" style="display:none;">
+        <div class="pinned-content">
+          <span style="color:var(--accent); font-weight:700; font-size:11.5px;">📌 رسالة مثبتة (<span id="pinned-sender"></span>):</span>
+          <div id="pinned-text" class="pinned-text"></div>
+        </div>
+        <button type="button" id="unpin-btn" title="إلغاء التثبيت" style="background:none; border:none; color:#f87171; font-size:15px; cursor:pointer;">✕</button>
       </div>
 
       <!-- شريط تنبيه وضع الحماية أو التدمير الذاتي -->

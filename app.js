@@ -29,11 +29,9 @@ let latestSnapshotDocs = [];
 let currentUser = JSON.parse(localStorage.getItem("pulse_rooms_user"));
 let chatStarted = false;
 
-// حالة الغرفة وصلاحيات الأدمن
 let isRoomAdmin = false;
 let roomSettings = { isLocked: false, copyProtection: false, ttlSeconds: 0, adminId: "" };
 
-// مسارات الغرفة المعزولة في Firestore
 const roomDoc = () => doc(db, "rooms", currentUser.roomCode);
 const roomUsersCol = () => collection(db, "rooms", currentUser.roomCode, "users");
 const roomUserDoc = (uid) => doc(db, "rooms", currentUser.roomCode, "users", uid);
@@ -286,7 +284,6 @@ function copyInviteLink() {
 document.getElementById("share-room-btn").onclick = copyInviteLink;
 document.getElementById("copy-link-header-btn").onclick = copyInviteLink;
 
-// إرسال تنبيه نظام داخل الشات (عند القفل أو محاولة النسخ أو الطرد)
 async function sendSystemAlert(alertText) {
   if (!currentUser) return;
   const encrypted = await encryptText(alertText);
@@ -299,7 +296,6 @@ async function sendSystemAlert(alertText) {
   });
 }
 
-// أزرار تحكم الأدمن
 document.getElementById("toggle-lock-btn").onclick = async () => {
   if (!isRoomAdmin) return;
   const nextState = !roomSettings.isLocked;
@@ -311,7 +307,7 @@ document.getElementById("toggle-shield-btn").onclick = async () => {
   if (!isRoomAdmin) return;
   const nextState = !roomSettings.copyProtection;
   await updateDoc(roomDoc(), { copyProtection: nextState });
-  await sendSystemAlert(nextState ? "🛡️ فعّل الأدمن وضع الحماية (منع النسخ + كشف الخروج ولقطات الشاشة)" : "🛡️ أوقف الأدمن وضع الحماية المشددة");
+  await sendSystemAlert(nextState ? "🛡️ فعّل الأدمن وضع منع نسخ النصوص" : "🛡️ أوقف الأدمن وضع منع النسخ");
 };
 
 document.getElementById("ttl-select").onchange = async (e) => {
@@ -339,7 +335,7 @@ window.kickMember = async (targetUserId, targetName) => {
   await sendSystemAlert(`🚫 قام الأدمن بطرد (${targetName}) من الغرفة`);
 };
 
-// مراقبة محاولات النسخ / كليك يمين / تصوير الشاشة عند تفعيل وضع الحماية
+// منع نسخ النص فقط عند تفعيل وضع الحماية (بدون أي رسائل تنبيه في الشات)
 document.addEventListener("copy", (e) => {
   if (roomSettings.copyProtection) {
     e.preventDefault();
@@ -352,7 +348,6 @@ document.addEventListener("contextmenu", (e) => {
   }
 });
 
-// فحص دوري لمسح الرسائل ذاتية التدمير المنتهية الصلاحية
 setInterval(() => {
   if (!currentUser || !latestSnapshotDocs.length) return;
   const now = Date.now();
@@ -421,7 +416,6 @@ async function attemptLogin() {
         btn.textContent = "دخول / إنشاء الغرفة 🔐";
         return;
       }
-      // التحقق إذا كانت الغرفة مقفولة من الأدمن أمام الأعضاء الجدد
       const uCheck = await getDoc(doc(db, "rooms", roomCode, "users", accountId));
       const isExistingMember = uCheck.exists() && !uCheck.data().kicked;
       if (rData.isLocked && rData.adminId !== accountId && !isExistingMember) {
@@ -432,7 +426,6 @@ async function attemptLogin() {
         return;
       }
     } else {
-      // إنشاء الغرفة وتعيين المنشئ كأدمن
       await setDoc(rRef, {
         code: roomCode,
         passHash,
@@ -567,8 +560,149 @@ document.getElementById("theme-toggle").onclick = () => {
 };
 
 // ==========================================
-// 7. الميزات التفاعلية (الستريك، المناسبات، السبورة، الأغاني، التأثيرات، المكالمات)
+// 7. التصويت السريع، لعبة XO، ومشاركة الشاشة
 // ==========================================
+
+// --- أ) التصويت السريع (Quick Polls) ---
+const pollModal = document.getElementById("poll-modal");
+document.getElementById("poll-btn").onclick = () => {
+  ["poll-question-input", "poll-opt-1", "poll-opt-2", "poll-opt-3", "poll-opt-4"].forEach(id => {
+    document.getElementById(id).value = "";
+  });
+  pollModal.style.display = "flex";
+};
+document.getElementById("close-poll-btn").onclick = () => pollModal.style.display = "none";
+
+document.getElementById("send-poll-btn").onclick = async () => {
+  const qText = document.getElementById("poll-question-input").value.trim();
+  const rawOpts = [
+    document.getElementById("poll-opt-1").value.trim(),
+    document.getElementById("poll-opt-2").value.trim(),
+    document.getElementById("poll-opt-3").value.trim(),
+    document.getElementById("poll-opt-4").value.trim()
+  ].filter(Boolean);
+
+  if (!qText || rawOpts.length < 2) {
+    return alert("⚠️ اكتب سؤال التصويت وخيارين على الأقل!");
+  }
+
+  const encQuestion = await encryptText(qText);
+  const encOptions = await Promise.all(rawOpts.map(opt => encryptText(opt)));
+  const expiresAt = roomSettings.ttlSeconds > 0 ? Date.now() + (roomSettings.ttlSeconds * 1000) : null;
+
+  await addDoc(roomMsgsCol(), {
+    text: encQuestion,
+    poll: {
+      question: encQuestion,
+      options: encOptions,
+      votes: {}
+    },
+    reactions: {},
+    seenBy: {},
+    expiresAt,
+    senderId: currentUser.id,
+    senderName: currentUser.name,
+    senderAvatar: currentUser.avatar,
+    createdAt: serverTimestamp()
+  });
+
+  pollModal.style.display = "none";
+};
+
+window.voteInPoll = async (msgId, optionIndex) => {
+  if (!currentUser) return;
+  await updateDoc(roomMsgDoc(msgId), {
+    [`poll.votes.${currentUser.id}`]: optionIndex
+  });
+};
+
+// --- ب) لعبة XO لايف (Tic-Tac-Toe) ---
+const gameModal = document.getElementById("game-modal");
+let xoState = { board: Array(9).fill(""), turn: "X", playerX: null, playerO: null, winner: null };
+
+document.getElementById("game-btn").onclick = () => gameModal.style.display = "flex";
+document.getElementById("close-game-btn").onclick = () => gameModal.style.display = "none";
+
+function checkXOWinner(b) {
+  const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for (const [a, c, d] of lines) {
+    if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+  }
+  return b.includes("") ? null : "DRAW";
+}
+
+window.playXOCell = async (idx) => {
+  if (!currentUser || xoState.winner || xoState.board[idx]) return;
+  let { board, turn, playerX, playerO } = xoState;
+  const newBoard = [...board];
+
+  if (turn === "X") {
+    if (playerX && playerX.id !== currentUser.id) return alert(`الدور الآن للاعب X (${playerX.name})`);
+    if (!playerX) playerX = { id: currentUser.id, name: currentUser.name };
+    newBoard[idx] = "X";
+  } else {
+    if (playerX?.id === currentUser.id && !playerO) return alert("انتظر عضو آخر يلعب بدور O!");
+    if (playerO && playerO.id !== currentUser.id) return alert(`الدور الآن للاعب O (${playerO.name})`);
+    if (!playerO) playerO = { id: currentUser.id, name: currentUser.name };
+    newBoard[idx] = "O";
+  }
+
+  const winner = checkXOWinner(newBoard);
+  const nextTurn = turn === "X" ? "O" : "X";
+
+  await setDoc(roomFeatureDoc("xo_game"), {
+    board: newBoard,
+    turn: nextTurn,
+    playerX,
+    playerO,
+    winner
+  });
+
+  if (winner) {
+    const winMsg = winner === "DRAW"
+      ? "🤝 انتهت لعبة XO بالتعادل!"
+      : `🏆 فاز (${winner === "X" ? playerX.name : playerO.name}) في لعبة XO!`;
+    await sendSystemAlert(winMsg);
+  }
+};
+
+document.getElementById("xo-reset-btn").onclick = async () => {
+  await setDoc(roomFeatureDoc("xo_game"), {
+    board: Array(9).fill(""),
+    turn: "X",
+    playerX: null,
+    playerO: null,
+    winner: null
+  });
+};
+
+function renderXOBoard() {
+  const boardEl = document.getElementById("xo-board");
+  const statusEl = document.getElementById("xo-status");
+  const playersEl = document.getElementById("xo-players-info");
+
+  const pX = xoState.playerX ? xoState.playerX.name : "متاح (اضغط للعب)";
+  const pO = xoState.playerO ? xoState.playerO.name : "متاح (اضغط للعب)";
+  playersEl.textContent = `❌ ${pX}   VS   ⭕ ${pO}`;
+
+  if (xoState.winner === "DRAW") {
+    statusEl.textContent = "🤝 تعادل!";
+    statusEl.style.color = "#fbbf24";
+  } else if (xoState.winner) {
+    const wName = xoState.winner === "X" ? xoState.playerX?.name : xoState.playerO?.name;
+    statusEl.textContent = `🏆 الفائز: ${wName} (${xoState.winner})`;
+    statusEl.style.color = "#22c55e";
+  } else {
+    statusEl.textContent = `دور اللعب: ${xoState.turn === "X" ? "❌ (X)" : "⭕ (O)"}`;
+    statusEl.style.color = "#38bdf8";
+  }
+
+  boardEl.innerHTML = xoState.board.map((cell, idx) => `
+    <button type="button" class="xo-cell ${cell.toLowerCase()}" onclick="playXOCell(${idx})">${cell}</button>
+  `).join("");
+}
+
+// --- ج) الستريك، المناسبات، السبورة، الأغاني، والتأثيرات ---
 function calculateStreak(docs) {
   const daysSet = new Set();
   docs.forEach(d => {
@@ -760,7 +894,6 @@ document.getElementById("board-clear-btn").onclick = async () => {
   await setDoc(roomFeatureDoc("whiteboard"), { clearTs: Date.now() });
 };
 
-// مشاركة Spotify / SoundCloud
 document.getElementById("music-btn").onclick = async () => {
   const url = prompt("حط رابط أغنية أو بودكاست من Spotify أو SoundCloud:");
   if (!url) return;
@@ -775,18 +908,19 @@ document.getElementById("music-btn").onclick = async () => {
 };
 document.getElementById("music-close").onclick = () => setDoc(roomFeatureDoc("shared_music"), { embedUrl: null });
 
-// نظام المكالمات المباشرة (WebRTC)
+// --- د) نظام المكالمات ومشاركة الشاشة (WebRTC + Screen Share) ---
 const rtcConfig = {
   iceServers: [{ urls: ["stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }]
 };
 
-let peerConnection = null, localStream = null, remoteStream = null, callTimerInterval = null, callSeconds = 0;
+let peerConnection = null, localStream = null, remoteStream = null, screenStream = null, callTimerInterval = null, callSeconds = 0;
 const callModal = document.getElementById("call-modal");
 const callStatusText = document.getElementById("call-status-text");
 const callTimerEl = document.getElementById("call-timer");
 const localVideo = document.getElementById("local-video");
 const remoteVideo = document.getElementById("remote-video");
 const acceptCallBtn = document.getElementById("accept-call-btn");
+const shareScreenBtn = document.getElementById("share-screen-btn");
 
 function startCallTimer() {
   clearInterval(callTimerInterval);
@@ -894,9 +1028,51 @@ async function answerIncomingCall(callData) {
   }
 }
 
+async function stopScreenShare() {
+  if (!screenStream) return;
+  screenStream.getTracks().forEach(t => t.stop());
+  screenStream = null;
+  shareScreenBtn.classList.remove("sharing");
+  if (localStream && peerConnection) {
+    const camTrack = localStream.getVideoTracks()[0];
+    const sender = peerConnection.getSenders().find(s => s.track?.kind === "video");
+    if (sender && camTrack) await sender.replaceTrack(camTrack);
+    localVideo.srcObject = localStream;
+  }
+}
+
+shareScreenBtn.onclick = async () => {
+  if (!peerConnection) return;
+  if (screenStream) {
+    await stopScreenShare();
+    return;
+  }
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    return alert("⚠️ متصفح هذا الجهاز لا يدعم مشاركة الشاشة.");
+  }
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    const screenTrack = screenStream.getVideoTracks()[0];
+    document.getElementById("video-grid").style.display = "block";
+    localVideo.srcObject = screenStream;
+    shareScreenBtn.classList.add("sharing");
+
+    const sender = peerConnection.getSenders().find(s => s.track?.kind === "video");
+    if (sender) {
+      await sender.replaceTrack(screenTrack);
+    } else {
+      peerConnection.addTrack(screenTrack, screenStream);
+    }
+
+    screenTrack.onended = () => stopScreenShare();
+  } catch {}
+};
+
 async function endCallCleanup(updateDb = true) {
   clearInterval(callTimerInterval);
   callTimerEl.textContent = "00:00";
+  if (screenStream) { screenStream.getTracks().forEach(t => t.stop()); screenStream = null; }
+  shareScreenBtn.classList.remove("sharing");
   if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
   if (peerConnection) { peerConnection.close(); peerConnection = null; }
   callModal.style.display = "none";
@@ -1073,10 +1249,9 @@ chatForm.onsubmit = async (e) => {
 };
 
 // ==========================================
-// 9. الاستماع المباشر لعناصر الغرفة وإعدادات الأمان
+// 9. الاستماع المباشر لعناصر الغرفة، التصويت، والألعاب
 // ==========================================
 function startChatListeners() {
-  // الاستماع لإعدادات الغرفة وصلاحيات الأدمن
   onSnapshot(roomDoc(), (d) => {
     if (!d.exists()) return;
     const data = d.data();
@@ -1090,24 +1265,22 @@ function startChatListeners() {
     isRoomAdmin = roomSettings.adminId === currentUser.id;
     document.getElementById("admin-panel").style.display = isRoomAdmin ? "block" : "none";
 
-    // تحديث أزرار الأدمن
     const lockBtn = document.getElementById("toggle-lock-btn");
     lockBtn.textContent = roomSettings.isLocked ? "🔒 الغرفة مقفولة" : "🔓 الغرفة مفتوحة";
     lockBtn.classList.toggle("active", roomSettings.isLocked);
 
     const shieldBtn = document.getElementById("toggle-shield-btn");
-    shieldBtn.textContent = roomSettings.copyProtection ? "🛡️ الحماية: مفعلة" : "🛡️ الحماية: مغلقة";
+    shieldBtn.textContent = roomSettings.copyProtection ? "🛡️ منع النسخ: مفعل" : "🛡️ منع النسخ: مغلق";
     shieldBtn.classList.toggle("active", roomSettings.copyProtection);
 
     document.getElementById("ttl-select").value = String(roomSettings.ttlSeconds);
     document.getElementById("lock-indicator").textContent = roomSettings.isLocked ? "🔒" : "";
     document.body.classList.toggle("copy-protected", roomSettings.copyProtection);
 
-    // تحديث شريط التنبيه العلوي للجميع
     const banner = document.getElementById("security-banner");
     const alerts = [];
     if (roomSettings.isLocked) alerts.push("🔒 الغرفة مقفولة أمام الأعضاء الجدد");
-    if (roomSettings.copyProtection) alerts.push("🛡️ وضع الحماية مفعل (ممنوع النسخ أو تصوير الشاشة)");
+    if (roomSettings.copyProtection) alerts.push("🛡️ منع نسخ النصوص مفعل");
     if (roomSettings.ttlSeconds > 0) alerts.push(`⏳ التدمير الذاتي مفعل (${roomSettings.ttlSeconds} ثانية)`);
 
     if (alerts.length > 0) {
@@ -1118,7 +1291,21 @@ function startChatListeners() {
     }
   });
 
-  // مراقبة الأعضاء وطرد من يتم استبعاده
+  // الاستماع للعبة XO لايف
+  onSnapshot(roomFeatureDoc("xo_game"), (d) => {
+    if (d.exists()) {
+      const data = d.data();
+      xoState = {
+        board: data.board || Array(9).fill(""),
+        turn: data.turn || "X",
+        playerX: data.playerX || null,
+        playerO: data.playerO || null,
+        winner: data.winner || null
+      };
+    }
+    renderXOBoard();
+  });
+
   onSnapshot(roomUsersCol(), (snap) => {
     const list = document.getElementById("online-users-list");
     list.innerHTML = "";
@@ -1246,7 +1433,6 @@ function startChatListeners() {
 
       const plainText = await decryptText(m.text);
 
-      // عرض رسائل النظام (قفل الغرفة / تنبيه حماية / طرد)
       if (m.isSystem) {
         const sysDiv = document.createElement("div");
         sysDiv.className = "system-alert-msg";
@@ -1262,7 +1448,7 @@ function startChatListeners() {
 
       if (isNew && !isMe) {
         notifySound.play().catch(() => {});
-        triggerDesktopNotification(m.senderName, plainText);
+        triggerDesktopNotification(m.senderName, m.poll ? "📊 أنشأ تصويتاً جديداً" : plainText);
         triggerScreenEffect(plainText);
         if (document.hidden || !wasAtBottom) {
           unreadCount++;
@@ -1277,6 +1463,37 @@ function startChatListeners() {
         }
       }
       knownMessageIds.add(id);
+
+      // بناء واجهة التصويت إذا كانت الرسالة تصويتاً
+      let pollHTML = "";
+      if (m.poll && Array.isArray(m.poll.options)) {
+        const decQuestion = await decryptText(m.poll.question);
+        const decOptions = await Promise.all(m.poll.options.map(o => decryptText(o)));
+        const votesMap = m.poll.votes || {};
+        const totalVotes = Object.keys(votesMap).length;
+        const myVote = votesMap[currentUser.id];
+
+        const optsMarkup = decOptions.map((optText, idx) => {
+          const count = Object.values(votesMap).filter(v => v === idx).length;
+          const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+          const isVoted = myVote === idx;
+          return `
+            <div class="poll-option ${isVoted ? "voted" : ""}" onclick="voteInPoll('${id}', ${idx})">
+              <div class="poll-fill" style="width:${pct}%"></div>
+              <div class="poll-row">
+                <span>${isVoted ? "✅ " : ""}${optText}</span>
+                <strong>${pct}% (${count})</strong>
+              </div>
+            </div>`;
+        }).join("");
+
+        pollHTML = `
+          <div class="poll-box">
+            <div class="poll-title">📊 ${decQuestion}</div>
+            ${optsMarkup}
+            <div class="poll-footer">إجمالي الأصوات: ${totalVotes}</div>
+          </div>`;
+      }
 
       const senderAvatar = userAvatarsMap[m.senderId] || m.senderAvatar || "👤";
       const seenEntries = m.seenBy ? Object.keys(m.seenBy).filter(uid => uid !== m.senderId) : [];
@@ -1300,7 +1517,7 @@ function startChatListeners() {
           <div class="msg-bubble">
             ${!isMe ? `<div class="msg-sender">${m.senderName}</div>` : ""}
             ${m.replyTo ? `<div class="quoted-msg"><strong>${m.replyTo.name}</strong>${plainReplyText}</div>` : ""}
-            ${plainText ? `<div class="msg-text">${plainText}</div>` : ""}
+            ${pollHTML ? pollHTML : (plainText ? `<div class="msg-text">${plainText}</div>` : "")}
             ${m.image ? `<img src="${m.image}" class="msg-img" onclick="window.open(this.src)">` : ""}
             ${m.audio ? `<audio controls src="${m.audio}" class="msg-audio"></audio>` : ""}
             ${reactHTML ? `<div class="reactions-bar">${reactHTML}</div>` : ""}

@@ -589,3 +589,156 @@ body.copy-protected #messages-container {
     font-size: 12px;
   }
 }
+
+
+/* ==========================================
+   التصويت السريع، الرسالة المثبتة، البحث، والغرف الأخيرة
+   ========================================== */
+#poll-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(5px);
+  z-index: 9999;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.poll-card {
+  min-width: 225px;
+  max-width: 100%;
+}
+
+.poll-q {
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: #fff;
+}
+
+.poll-opt {
+  position: relative;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+
+.poll-opt:hover {
+  border-color: var(--accent);
+}
+
+.poll-opt.voted {
+  border-color: #38bdf8;
+}
+
+.poll-fill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(56, 189, 248, 0.28);
+  transition: width 0.25s ease;
+  z-index: 0;
+}
+
+.poll-opt-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.poll-footer {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.7);
+  margin-top: 4px;
+}
+
+/* شريط الرسالة المثبتة */
+#pinned-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(56, 189, 248, 0.12);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+  padding: 6px 12px;
+  flex-shrink: 0;
+}
+
+.pinned-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.pinned-text {
+  font-size: 12.5px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* شريط البحث */
+#search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  flex-shrink: 0;
+}
+
+#search-input {
+  flex: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: var(--text-main);
+  font-size: 13px;
+  outline: none;
+}
+
+/* قائمة الغرف الأخيرة في شاشة الدخول */
+.recent-rooms-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recent-chip {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: 0.15s;
+}
+
+.recent-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.call-btn.sharing {
+  background: #0284c7;
+  color: #fff;
+}

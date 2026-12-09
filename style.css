@@ -523,3 +523,69 @@ body.copy-protected #messages-container {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* ==========================================
+   إصلاح تداخل الشريط العلوي على الموبايل
+   ========================================== */
+.chat-area {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.chat-header {
+  position: relative;
+  flex-shrink: 0;
+  height: auto;
+  min-height: 58px;
+  padding: 8px 10px;
+  gap: 8px;
+  z-index: 10;
+}
+
+#messages-container {
+  flex: 1;
+  overflow-y: auto;
+  padding-top: 12px;
+}
+
+@media (max-width: 768px) {
+  .chat-header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .header-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-header-info h3 {
+    font-size: 13.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-actions {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-actions .pill-btn {
+    flex-shrink: 0;
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+}

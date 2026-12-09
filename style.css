@@ -589,3 +589,9 @@ body.copy-protected #messages-container {
     font-size: 12px;
   }
 }
+
+/* تغبيش الشاشة تلقائياً عند الخروج أو محاولة التصوير في وضع الحماية */
+body.copy-protected.privacy-blur #messages-container {
+  filter: blur(12px);
+  transition: filter 0.15s ease;
+}

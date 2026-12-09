@@ -340,15 +340,19 @@ window.kickMember = async (targetUserId, targetName) => {
 };
 
 // مراقبة محاولات النسخ / كليك يمين / تصوير الشاشة عند تفعيل وضع الحماية
+// مراقبة محاولات النسخ / كليك يمين / تصوير الشاشة (لابتوب + موبايل)
 let lastAlertAt = 0;
+let blurTimestamp = 0;
+
 function triggerSecurityWarning(reason) {
   if (!roomSettings.copyProtection || !currentUser) return;
   const now = Date.now();
-  if (now - lastAlertAt < 8000) return; // منع تكرار التنبيه في أقل من 8 ثواني
+  if (now - lastAlertAt < 8000) return;
   lastAlertAt = now;
   sendSystemAlert(`⚠️ تنبيه حماية: ${currentUser.name} ${reason}`);
 }
 
+// 1. منع النسخ وكليك يمين
 document.addEventListener("copy", (e) => {
   if (roomSettings.copyProtection) {
     e.preventDefault();
@@ -362,9 +366,38 @@ document.addEventListener("contextmenu", (e) => {
   }
 });
 
+// 2. كشف أزرار تصوير الشاشة على اللابتوب (Windows / Mac)
 window.addEventListener("keyup", (e) => {
-  if (roomSettings.copyProtection && e.key === "PrintScreen") {
-    triggerSecurityWarning("ضغط على زر تصوير الشاشة (Screenshot)!");
+  if (!roomSettings.copyProtection) return;
+  if (e.key === "PrintScreen" || (e.metaKey && e.shiftKey && ["3", "4", "5"].includes(e.key))) {
+    triggerSecurityWarning("التقط صورة للشاشة (Screenshot) من الكمبيوتر!");
+  }
+});
+
+// 3. كشف إيماءة السحب بـ 3 أصابع على الموبايل (Android)
+document.addEventListener("touchstart", (e) => {
+  if (roomSettings.copyProtection && e.touches.length >= 3) {
+    document.body.classList.add("privacy-blur");
+    triggerSecurityWarning("حاول التقاط صورة للشاشة (سحب بـ 3 أصابع) من الموبايل!");
+    setTimeout(() => document.body.classList.remove("privacy-blur"), 2000);
+  }
+}, { passive: true });
+
+// 4. تغبيش الشات عند الخروج المؤقت وكشف العودة السريعة (iOS / Android App Switcher & Screenshot)
+window.addEventListener("blur", () => {
+  if (!roomSettings.copyProtection) return;
+  blurTimestamp = Date.now();
+  document.body.classList.add("privacy-blur");
+});
+
+window.addEventListener("focus", () => {
+  document.body.classList.remove("privacy-blur");
+  if (!roomSettings.copyProtection || !blurTimestamp) return;
+  const awayDuration = Date.now() - blurTimestamp;
+  blurTimestamp = 0;
+  // المقاطعة اللحظية (أقل من 3.5 ثانية) غالباً سببها أخذ سكرين شوت أو فتح شريط تسجيل الشاشة
+  if (awayDuration > 150 && awayDuration < 3500) {
+    triggerSecurityWarning("غادر الشاشة لحظياً (احتمال تصوير الشاشة أو فتح التسجيل) من الموبايل!");
   }
 });
 

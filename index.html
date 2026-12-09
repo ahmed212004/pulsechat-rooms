@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#17212b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='12' fill='%2338bdf8'/><path d='M10 20H14L17 13L22 27L25 20H30' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='12' fill='%2338bdf8'/><path d='M10 20H14L17 13L22 27L25 20H30' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
+  <title>PulseChat Rooms — غرف مشفرة</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div id="fx-layer"></div>
+
+  <!-- شاشة الدخول وإنشاء/انضمام لغرفة -->
+  <div id="login-screen">
+    <div class="login-card">
+      <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px;">
+        <svg width="38" height="38" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="40" height="40" rx="12" fill="url(#pulseGrad)"/>
+          <path d="M10 20H14L17 13L22 27L25 20H30" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs>
+            <linearGradient id="pulseGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#38bdf8"/>
+              <stop offset="1" stop-color="#6366f1"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <h1 style="margin: 0;">PulseChat Rooms</h1>
+      </div>
+      <p>أنشئ غرفتك الخاصة المشفرة أو انضم لغرفة بكود وكلمة سر</p>
+      <div class="avatar-preview" id="avatar-preview">😎</div>
+      <div class="avatar-picker" id="avatar-picker">
+        <div class="avatar-opt selected" data-av="😎">😎</div>
+        <div class="avatar-opt" data-av="🦊">🦊</div>
+        <div class="avatar-opt" data-av="👾">👾</div>
+        <div class="avatar-opt" data-av="🔥">🔥</div>
+        <div class="avatar-opt" data-av="👑">👑</div>
+        <label class="avatar-opt" title="ارفع صورتك" style="font-size: 16px;">📷<input type="file" id="avatar-upload" accept="image/*" style="display:none;"></label>
+      </div>
+
+      <input type="text" id="username-input" class="login-input" placeholder="اسمك المستعار في الغرفة" maxlength="20">
+
+      <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+        <input type="text" id="room-code-input" class="login-input" style="margin-bottom:0; text-transform: uppercase;" placeholder="كود الغرفة (مثلاً: VIP26)" maxlength="20">
+        <button type="button" class="pill-btn" id="gen-room-btn" style="border-radius: 13px; white-space: nowrap;" title="توليد كود غرفة عشوائي">🎲 كود جديد</button>
+      </div>
+
+      <input type="password" id="passcode-input" class="login-input" placeholder="كلمة سر الغرفة (مفتاح التشفير) 🔑" autocomplete="off">
+      <div id="login-error"></div>
+      <button class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
+    </div>
+  </div>
+
+  <!-- نافذة تغيير الأفاتار -->
+  <div id="avatar-modal">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 12px; color: var(--accent);">تغيير صورتك (الأفاتار)</h3>
+      <div class="avatar-preview" id="modal-avatar-preview">😎</div>
+      <div class="avatar-picker" id="modal-avatar-picker">
+        <div class="avatar-opt" data-av="😎">😎</div>
+        <div class="avatar-opt" data-av="🦊">🦊</div>
+        <div class="avatar-opt" data-av="👾">👾</div>
+        <div class="avatar-opt" data-av="🔥">🔥</div>
+        <div class="avatar-opt" data-av="👑">👑</div>
+        <label class="avatar-opt" title="ارفع صورة من جهازك" style="font-size: 16px;">📷<input type="file" id="modal-avatar-upload" accept="image/*" style="display:none;"></label>
+      </div>
+      <div style="display: flex; gap: 8px; margin-top: 12px;">
+        <button class="btn-primary" id="save-avatar-btn" style="margin:0;">حفظ الصورة</button>
+        <button class="pill-btn" id="close-avatar-modal" style="padding: 10px 16px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تفاصيل القراءة -->
+  <div id="seen-modal">
+    <div class="seen-card">
+      <div class="seen-header">
+        <h4>✓✓ تفاصيل المشاهدة</h4>
+        <button id="close-seen-modal" style="background:none; border:none; color:#f87171; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+      <div class="seen-list" id="seen-list-content"></div>
+    </div>
+  </div>
+
+  <!-- نافذة إضافة مناسبة جديدة -->
+  <div id="countdown-modal">
+    <div class="modal-card">
+      <h3 style="margin-bottom: 12px; color: var(--accent);">📅 إضافة مناسبة للغرفة</h3>
+      <input type="text" id="event-title-input" class="login-input" placeholder="اسم المناسبة" maxlength="30">
+      <input type="date" id="event-date-input" class="login-input" style="color-scheme: dark;">
+      <label style="display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--text-main); margin: 4px 0 8px; cursor: pointer;">
+        <input type="checkbox" id="event-recurring-input" style="width: 16px; height: 16px; accent-color: var(--accent);">
+        <span>🎂 مناسبة سنوية متكررة</span>
+      </label>
+      <div style="display: flex; gap: 8px; margin-top: 10px;">
+        <button class="btn-primary" id="save-countdown-btn" style="margin:0;">إضافة للقائمة</button>
+        <button class="pill-btn" id="close-countdown-btn" style="padding: 10px 16px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة السبورة المشتركة -->
+  <div id="board-modal">
+    <div class="board-card">
+      <div class="board-header">
+        <h4>🖌️ سبورة رسم مشتركة (لايف)</h4>
+        <div class="board-tools">
+          <input type="color" id="board-color" value="#38bdf8" title="لون القلم">
+          <button class="pill-btn" id="board-clear-btn">🗑️ مسح</button>
+          <button class="pill-btn" id="close-board-btn" style="color:#f87171;">✕</button>
+        </div>
+      </div>
+      <canvas id="shared-canvas" width="500" height="340"></canvas>
+    </div>
+  </div>
+
+  <!-- نافذة المكالمة (صوت / فيديو) -->
+  <div id="call-modal">
+    <div class="call-card">
+      <div class="call-header">
+        <span id="call-status-text">📞 جاري الاتصال...</span>
+        <span id="call-timer" style="font-size: 12px; color: var(--text-muted);">00:00</span>
+      </div>
+      <div class="video-grid" id="video-grid">
+        <video id="remote-video" autoplay playsinline></video>
+        <video id="local-video" autoplay playsinline muted></video>
+      </div>
+      <div class="call-controls">
+        <button type="button" class="call-btn" id="toggle-mic-btn" title="كتم الصوت">🎤</button>
+        <button type="button" class="call-btn" id="toggle-cam-btn" title="إيقاف الكاميرا">📷</button>
+        <button type="button" class="call-btn accept" id="accept-call-btn" style="display:none;" title="رد">📞</button>
+        <button type="button" class="call-btn hangup" id="hangup-call-btn" title="إنهاء">📵</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- قائمة الرياكت -->
+  <div id="react-popup">
+    <span>❤️</span><span>😂</span><span>🔥</span><span>👍</span><span>😮</span><span>😢</span>
+  </div>
+
+  <div class="overlay-bg" id="sidebar-overlay"></div>
+
+  <!-- التطبيق الرئيسي -->
+  <div class="app-layout" id="app-layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="user-profile" id="open-avatar-modal" title="اضغط لتغيير صورتك">
+          <div class="avatar" id="my-avatar">😎</div>
+          <div>
+            <span id="my-name" style="font-weight: 700; font-size: 14px; display:block;">مستخدم</span>
+            <span style="font-size: 10.5px; color: var(--accent);">✏️ تغيير الصورة</span>
+          </div>
+        </div>
+        <button class="pill-btn mobile-only" id="close-sidebar">✕</button>
+      </div>
+
+      <!-- كارت دعوة الأصدقاء للغرفة -->
+      <div class="invite-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:11.5px; color:var(--text-muted);">كود الغرفة:</span>
+          <strong id="sidebar-room-code" style="color:#38bdf8; letter-spacing:1px;">---</strong>
+        </div>
+        <button type="button" id="share-room-btn" class="btn-primary" style="padding:7px; font-size:12.5px; margin:0;">🔗 نسخ رابط الدعوة للغرفة</button>
+      </div>
+
+      <div class="stats-box">
+        <div>إجمالي الرسايل: <strong id="sidebar-total-msgs">0</strong></div>
+        <div>غير مقروء: <strong id="sidebar-unread-msgs" style="color:#ef4444;">0</strong></div>
+      </div>
+
+      <!-- صندوق الستريك والمناسبات -->
+      <div class="streak-box">
+        <div class="streak-row">
+          <span>🔥 ستريك الغرفة:</span>
+          <strong id="streak-days">0 يوم</strong>
+        </div>
+        <div class="events-header">
+          <span>📅 المناسبات:</span>
+          <button type="button" id="add-event-btn" class="mini-add-btn">+ إضافة</button>
+        </div>
+        <div id="events-list" class="events-list">
+          <div class="empty-events">لا توجد مناسبات مضافة بعد</div>
+        </div>
+      </div>
+
+      <div class="e2e-badge">🔐 غرفة معزولة ومشفرة E2E</div>
+
+      <div class="section-title">المتواجدون في الغرفة الآن</div>
+      <div class="users-list" id="online-users-list"></div>
+    </aside>
+
+    <main class="chat-area">
+      <div class="chat-header">
+        <div class="header-left">
+          <button class="pill-btn mobile-only" id="open-sidebar">👥 <span id="mob-online-badge">0</span></button>
+          <div class="avatar" id="header-my-avatar" style="background: var(--accent); width: 36px; height: 36px; cursor: pointer;" title="تغيير صورتك">
+            <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 20H13L16 12L22 28L25 20H32" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="chat-header-info">
+            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
+            <span id="status-subtitle">● جاري الاتصال...</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
+          <button class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
+          <button class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
+          <button class="pill-btn" id="voice-call-btn" title="مكالمة صوتية">📞</button>
+          <button class="pill-btn" id="video-call-btn" title="مكالمة فيديو">📹</button>
+          <button class="pill-btn" id="board-btn" title="سبورة رسم مشتركة">🖌️</button>
+          <button class="pill-btn" id="music-btn" title="مشاركة Spotify / SoundCloud">🎧</button>
+          <button class="pill-btn" id="yt-btn" title="مشاهدة يوتيوب سوا">📺</button>
+          <button class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
+          <button class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
+        </div>
+      </div>
+
+      <!-- شريط يوتيوب -->
+      <div id="yt-bar">
+        <button class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
+        <iframe id="yt-frame" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
+
+      <!-- شريط الأغاني (Spotify / SoundCloud) -->
+      <div id="music-bar">
+        <button class="yt-close" id="music-close">✕ إغلاق الصوت</button>
+        <iframe id="music-frame" src="" allow="autoplay; encrypted-media"></iframe>
+      </div>
+
+      <div id="messages-container"></div>
+
+      <button id="scroll-bottom-btn" title="الرسائل الجديدة">
+        ⬇
+        <span id="unread-badge">0</span>
+      </button>
+
+      <div id="reply-preview">
+        <div>
+          <strong id="reply-to-name" style="color: var(--accent); display: block; font-size: 12px;"></strong>
+          <span id="reply-to-text" style="color: var(--text-muted); font-size: 12px;"></span>
+        </div>
+        <button type="button" id="cancel-reply" style="background:none; border:none; color:#f87171; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+
+      <div id="emoji-picker">
+        <span>😂</span><span>❤️</span><span>🔥</span><span>👍</span><span>😭</span><span>😎</span>
+        <span>🎉</span><span>🤔</span><span>👀</span><span>💯</span><span>🚀</span><span>☕</span>
+      </div>
+
+      <form class="input-bar" id="chat-form">
+        <button type="button" class="icon-btn" id="emoji-btn">😊</button>
+        <button type="button" class="icon-btn" id="img-btn">🖼️</button>
+        <input type="file" id="img-input" accept="image/*" style="display: none;">
+        <input type="text" id="msg-input" placeholder="اكتب رسالة مشفرة..." autocomplete="off">
+        <button type="button" class="icon-btn" id="mic-btn" title="تسجيل ريكورد">🎤</button>
+        <button type="submit" class="send-btn">➤</button>
+      </form>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

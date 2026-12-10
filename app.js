@@ -18,6 +18,8 @@ const db = getFirestore(app);
 const notifySound = new Audio("https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3");
 const $ = (id) => document.getElementById(id);
 
+const VAPID_PUBLIC_KEY = "BD3kaIiIIiApezfisJMsRgRgUgaDGmeKIuBLDBYHcfRp6cVKsCfBmogRZy3_6N7FlCJdAvXtXttKJbiAB7hrvpM";
+
 let userAvatarsMap = {};
 let roomUsersMap = {};
 let messagesCache = {};
@@ -41,13 +43,37 @@ let livePeekEnabled = false;
 let myCustomStatus = localStorage.getItem("pulse_custom_status") || "🟢 متاح";
 
 // ==========================================
-// نظام الإشعارات الفورية المدمج (بدون برامج خارجية)
+// نظام الإشعارات الفورية (Web Push + Service Worker)
 // ==========================================
 let swRegistration = null;
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").then((reg) => {
     swRegistration = reg;
   }).catch(() => {});
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+}
+
+async function subscribeDeviceToPush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !currentUser) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    await setDoc(roomUserDoc(currentUser.id), {
+      pushSub: JSON.parse(JSON.stringify(sub))
+    }, { merge: true });
+  } catch (e) {}
 }
 
 function playPopSound() {
@@ -70,34 +96,32 @@ function playPopSound() {
   }
 }
 
-function sendNativeNotification(senderName, messageText, isSilent = false) {
+async function sendNativeNotification(senderName, messageText, isSilent = false, forceTest = false) {
   if (isSilent) return;
-  if (localStorage.getItem("pulse_notif_enabled") !== "1") return;
+  if (!forceTest && localStorage.getItem("pulse_notif_enabled") !== "1") return;
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  if (document.visibilityState === "visible" && document.hasFocus()) return;
+  if (!forceTest && document.visibilityState === "visible" && document.hasFocus()) return;
 
   playPopSound();
 
   const roomLabel = currentUser?.roomCode ? `غرفة ${currentUser.roomCode}` : "PulseChat";
-  const payload = {
-    type: "SHOW_NOTIF",
-    title: `💬 ${senderName} (${roomLabel})`,
-    body: messageText,
-    tag: `pulse-${currentUser?.roomCode || "general"}`,
-    url: window.location.href
-  };
+  const title = forceTest ? "PulseChat Rooms 🔔" : `💬 ${senderName} (${roomLabel})`;
 
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-    navigator.serviceWorker.controller.postMessage(payload);
-  } else if (swRegistration) {
-    swRegistration.showNotification(payload.title, {
-      body: payload.body,
-      tag: payload.tag,
-      vibrate: [200, 100, 200]
-    }).catch(() => {});
-  } else {
-    new Notification(payload.title, { body: payload.body });
-  }
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, {
+        body: messageText,
+        icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='12' fill='%2338bdf8'/><path d='M10 20H14L17 13L22 27L25 20H30' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>",
+        vibrate: [200, 100, 200],
+        tag: `pulse-${currentUser?.roomCode || "general"}`,
+        renotify: true
+      });
+      return;
+    }
+  } catch (e) {}
+
+  new Notification(title, { body: messageText });
 }
 
 async function enableNativeNotifications() {
@@ -108,20 +132,11 @@ async function enableNativeNotifications() {
   const permission = await Notification.requestPermission();
   if (permission === "granted") {
     localStorage.setItem("pulse_notif_enabled", "1");
-    playPopSound();
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.controller.postMessage({
-        type: "SHOW_NOTIF",
-        title: "PulseChat Rooms 🔔",
-        body: "تم تفعيل الإشعارات الفورية بنجاح!",
-        tag: "pulse-test",
-        url: window.location.href
-      });
-    } else {
-      new Notification("PulseChat Rooms 🔔", { body: "تم تفعيل الإشعارات الفورية بنجاح!" });
-    }
+    await subscribeDeviceToPush();
+    await sendNativeNotification("PulseChat", "✅ تم تفعيل الإشعارات الفورية (حتى في الخلفية)!", false, true);
+    alert("✅ تم تفعيل الإشعارات بنجاح! ستصلك الإشعارات حتى لو أغلقت التطبيق تماماً.");
   } else {
-    alert("❌ تم رفض إذن الإشعارات. يمكنك تفعيله من إعدادات المتصفح للموقع.");
+    alert("❌ الإذن مرفوض! افتح إعدادات المتصفح واسمح بالإشعارات للموقع.");
   }
 }
 
@@ -417,6 +432,9 @@ async function initUserSession(user) {
   $("my-avatar").innerHTML = `${renderAvatar(user.avatar)}<div class="online-dot"></div>`;
   $("header-my-avatar").innerHTML = renderAvatar(user.avatar);
   updatePresence(false);
+  if (localStorage.getItem("pulse_notif_enabled") === "1") {
+    subscribeDeviceToPush();
+  }
   setInterval(() => updatePresence(false), 15000);
   if (!chatStarted) {
     chatStarted = true;
@@ -616,7 +634,7 @@ window.switchToPublicRoom = () => {
 if ($("header-back-public-btn")) $("header-back-public-btn").onclick = window.switchToPublicRoom;
 
 // ==========================================
-// 5. التمرير السريع، التثبيت، والمشاهدة لمرة واحدة (View-Once)
+// 5. التمرير السريع، علامات القراءة ✓✓، التثبيت، والمشاهدة لمرة واحدة
 // ==========================================
 const isNearBottom = () => !msgContainer || (msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 130);
 
@@ -632,7 +650,8 @@ function updateUnreadUI() {
 }
 
 function clearUnread() { if (unreadCount > 0) { unreadCount = 0; updateUnreadUI(); } }
-// تعليم جميع الرسائل غير المقروءة كـ "تمت المشاهدة ✓✓" فور العودة للتطبيق
+
+// تعليم جميع الرسائل غير المقروءة بـ ✓✓ فور العودة للتطبيق
 function markAllAsSeen() {
   if (!currentUser || document.hidden) return;
   Object.entries(messagesCache).forEach(([id, m]) => {
@@ -648,6 +667,14 @@ function markAllAsSeen() {
   });
 }
 
+if (msgContainer) {
+  msgContainer.addEventListener("scroll", () => {
+    if (isNearBottom()) { if (scrollBottomBtn) scrollBottomBtn.style.display = "none"; clearUnread(); markAllAsSeen(); }
+    else if (scrollBottomBtn) scrollBottomBtn.style.display = "flex";
+  });
+}
+if (scrollBottomBtn) scrollBottomBtn.onclick = () => { msgContainer.scrollTop = msgContainer.scrollHeight; clearUnread(); markAllAsSeen(); };
+
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     markAllAsSeen();
@@ -659,15 +686,6 @@ window.addEventListener("focus", () => {
   markAllAsSeen();
   if (isNearBottom()) clearUnread();
 });
-
-if (msgContainer) {
-  msgContainer.addEventListener("scroll", () => {
-    if (isNearBottom()) { if (scrollBottomBtn) scrollBottomBtn.style.display = "none"; clearUnread(); }
-    else if (scrollBottomBtn) scrollBottomBtn.style.display = "flex";
-  });
-}
-if (scrollBottomBtn) scrollBottomBtn.onclick = () => { msgContainer.scrollTop = msgContainer.scrollHeight; clearUnread(); };
-window.addEventListener("focus", () => { if (isNearBottom()) clearUnread(); });
 
 if ($("view-once-btn")) $("view-once-btn").onclick = () => {
   viewOnceMode = !viewOnceMode;
@@ -1040,6 +1058,28 @@ async function sendMessage(text, image = null, audio = null, file = null, fxType
       [`dmPing.${currentUser.id}`]: Date.now()
     }, { merge: true });
   }
+
+  // إرسال إشعار Push في الخلفية لباقي الأعضاء حتى لو التطبيق مقفول من Recent Apps
+  if (fxType !== "silent") {
+    const targets = activeDMUser
+      ? [roomUsersMap[activeDMUser.id]?.pushSub].filter(Boolean)
+      : Object.entries(roomUsersMap)
+          .filter(([uid, u]) => uid !== currentUser.id && u.pushSub)
+          .map(([, u]) => u.pushSub);
+
+    if (targets.length > 0) {
+      fetch("/api/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subscriptions: targets,
+          title: activeDMUser ? `💬 خاص من ${currentUser.name}` : `💬 ${currentUser.name} (غرفة ${currentUser.roomCode})`,
+          body: isViewOnce ? "🔥 رسالة للعرض لمرة واحدة" : (finalText || (image ? "🖼️ صورة جديدة" : (audio ? "🎤 رسالة صوتية" : "📎 ملف مرفق"))),
+          url: `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentUser.roomCode)}`
+        })
+      }).catch(() => {});
+    }
+  }
 }
 
 async function handleFormSubmit(e) {
@@ -1210,7 +1250,6 @@ function subscribeToActiveMessages() {
             const plainForCinema = await decryptText(m.text, activeKey);
             if (plainForCinema) spawnDanmaku(m.senderName, plainForCinema);
 
-            // إرسال إشعار فوري مدمج على الموبايل/المتصفح
             const notifPreview = m.isViewOnce
               ? "🔥 رسالة للعرض لمرة واحدة"
               : (plainForCinema || (m.image ? "🖼️ صورة جديدة" : (m.audio ? "🎤 رسالة صوتية" : "📎 ملف مرفق")));

@@ -1574,3 +1574,64 @@ body.cinema-mode #cinema-danmaku-layer {
 .input-bar .icon-btn, .input-bar .send-btn {
   flex-shrink: 0 !important;
 }
+
+/* إصلاح تداخل أيقونات الهيدر العلوي على الموبايل */
+.chat-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 8px 10px !important;
+  position: relative !important;
+}
+
+.header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.chat-header-info {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.chat-header-info h3 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* إخفاء شارة عدد الرسائل والأفاتار الصغير في الهيدر على شاشات الموبايل الضيقة لتوفير مساحة للاسم */
+@media (max-width: 480px) {
+  #header-my-avatar,
+  #header-msg-count {
+    display: none !important;
+  }
+}
+
+.header-actions {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+
+.header-actions .pill-btn {
+  position: static !important;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 14px !important;
+}

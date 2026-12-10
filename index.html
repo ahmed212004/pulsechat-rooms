@@ -327,27 +327,27 @@
     </aside>
 
     <main class="chat-area">
-      <div class="chat-header" style="display:flex; align-items:center; justify-content:space-between; width:100%; max-width:100%; box-sizing:border-box; padding:6px 8px; gap:4px; position:relative; z-index:20;">
+   <div class="chat-header" style="display:flex; align-items:center; justify-content:space-between; width:100%; max-width:100vw; box-sizing:border-box; padding:6px 8px; gap:6px; position:relative; z-index:20; overflow:hidden;">
         
         <!-- الجزء اليمين: زرار المتواجدين + الأفاتار + اسم الغرفة -->
-        <div class="header-left" style="display:flex !important; align-items:center; gap:5px; flex:1 1 0%; min-width:0; visibility:visible !important; opacity:1 !important;">
-          <button type="button" class="pill-btn" id="open-sidebar" style="display:inline-flex !important; align-items:center; gap:2px; padding:4px 7px; font-size:12px; flex-shrink:0;">👥 <span id="mob-online-badge">0</span></button>
+        <div class="header-left" style="display:flex; align-items:center; gap:5px; flex:1; min-width:0; overflow:hidden;">
+          <button type="button" class="pill-btn" id="open-sidebar" style="display:inline-flex; align-items:center; gap:2px; padding:4px 7px; font-size:12px; flex-shrink:0;">👥 <span id="mob-online-badge">0</span></button>
           <button type="button" class="pill-btn back-public-btn" id="header-back-public-btn" style="display:none; padding:4px 6px; font-size:11px; flex-shrink:0;">⬅ عام</button>
           
-          <div class="avatar" id="header-my-avatar" style="display:flex !important; background: var(--accent); width: 28px; height: 28px; min-width:28px; cursor: pointer; flex-shrink:0; font-size:15px;">😎</div>
+          <div class="avatar" id="header-my-avatar" style="display:flex; background: var(--accent); width: 28px; height: 28px; min-width:28px; cursor: pointer; flex-shrink:0; font-size:15px;">😎</div>
 
-          <div class="chat-header-info" style="display:flex !important; flex-direction:column; min-width:0; flex:1 1 auto;">
-            <h3 style="display:flex !important; align-items:center; gap:3px; font-size:12px; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          <div class="chat-header-info" style="display:flex; flex-direction:column; min-width:0; flex:1; overflow:hidden;">
+            <h3 style="display:flex; align-items:center; gap:4px; font-size:12px; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               <span id="header-room-title" style="color:var(--accent); overflow:hidden; text-overflow:ellipsis;">---</span>
               <span id="lock-indicator"></span>
-              <span class="msg-count-pill" id="header-msg-count" style="display:inline-block !important; font-size:9px; padding:1px 4px; flex-shrink:0;">0</span>
+              <span class="msg-count-pill" id="header-msg-count" style="display:inline-block; font-size:9px; padding:1px 5px; flex-shrink:0;">0</span>
             </h3>
-            <span id="status-subtitle" style="display:block !important; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">● متصل</span>
+            <span id="status-subtitle" style="display:block; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">● متصل</span>
           </div>
         </div>
 
         <!-- الجزء الشمال: الأزرار الأربعة -->
-        <div class="header-actions" style="display:flex !important; align-items:center; gap:3px; flex-shrink:0; position:static !important;">
+        <div class="header-actions" style="display:flex; align-items:center; gap:3px; flex-shrink:0;">
           <button type="button" class="pill-btn" id="search-toggle-btn" style="width:27px; height:27px; padding:0; display:inline-flex; align-items:center; justify-content:center; font-size:12px;" title="بحث سريع">🔍</button>
           <button type="button" class="pill-btn" id="voice-call-btn" style="width:27px; height:27px; padding:0; display:inline-flex; align-items:center; justify-content:center; font-size:12px;" title="مكالمة صوتية">📞</button>
           <button type="button" class="pill-btn" id="video-call-btn" style="width:27px; height:27px; padding:0; display:inline-flex; align-items:center; justify-content:center; font-size:12px;" title="مكالمة فيديو">📹</button>

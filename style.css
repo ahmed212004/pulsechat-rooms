@@ -1706,3 +1706,16 @@ body.cinema-mode #cinema-danmaku-layer {
 .overlay-bg {
   z-index: 990 !important;
 }
+
+/* تمرير سلس للقائمة الجانبية وقائمة الأعضاء */
+.sidebar {
+  z-index: 1000 !important;
+  overflow-y: auto !important;
+  padding-bottom: 30px !important;
+  height: 100dvh !important;
+}
+
+#online-users-list {
+  flex: none !important;
+  overflow-y: auto !important;
+}

@@ -269,42 +269,102 @@ async function initUserSession(user) {
 
 if (currentUser?.roomCode && currentUser?.roomPasscode) initUserSession(currentUser);
 
+// توليد أو استرجاع بصمة الجهاز السرية لمنع انتحال الشخصية أو سرقة صلاحيات الأدمن
+function getDeviceSecret() {
+  let secret = localStorage.getItem("pulse_device_secret");
+  if (!secret) {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    secret = Array.from(arr).map(b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("pulse_device_secret", secret);
+  }
+  return secret;
+}
+
+async function generateSecureAccountId(name) {
+  const raw = `${name.toLowerCase()}::${getDeviceSecret()}`;
+  const hashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  const shortHash = Array.from(new Uint8Array(hashBuf)).slice(0, 10).map(b => b.toString(16).padStart(2, "0")).join("");
+  return "usr_" + shortHash;
+}
+
 async function attemptLogin() {
   const name = $("username-input").value.trim();
   const roomCode = $("room-code-input").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   const roomPass = $("passcode-input").value.trim();
   const errEl = $("login-error"), btn = $("join-btn");
 
-  if (!name || !roomCode || !roomPass) { errEl.textContent = "⚠️ اكتب اسمك وكود الغرفة وكلمة السر!"; errEl.style.display = "block"; return; }
+  if (!name || !roomCode || !roomPass) {
+    errEl.textContent = "⚠️ اكتب اسمك وكود الغرفة وكلمة السر!";
+    errEl.style.display = "block";
+    return;
+  }
   btn.disabled = true; btn.textContent = "جاري الدخول..."; errEl.style.display = "none";
 
   try {
     const passHash = await hashPasscode(roomCode, roomPass);
     const rRef = doc(db, "rooms", roomCode);
     const rSnap = await getDoc(rRef);
-    const accountId = "usr_" + encodeURIComponent(name.toLowerCase());
+    const accountId = await generateSecureAccountId(name);
 
     if (rSnap.exists()) {
       const rData = rSnap.data();
-      if (rData.passHash !== passHash) { errEl.textContent = "❌ كلمة السر غير صحيحة!"; errEl.style.display = "block"; btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐"; return; }
+      if (rData.passHash !== passHash) {
+        errEl.textContent = "❌ كلمة السر غير صحيحة!";
+        errEl.style.display = "block";
+        btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
+        return;
+      }
+
+      // منع أي عضو آخر من انتحال اسم الأدمن الحقيقي
+      if (rData.createdBy && rData.createdBy.toLowerCase() === name.toLowerCase() && rData.adminId !== accountId) {
+        errEl.textContent = "⚠️ هذا الاسم محجوز للأدمن منشئ الغرفة! اختر اسماً آخر.";
+        errEl.style.display = "block";
+        btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
+        return;
+      }
+
       const uCheck = await getDoc(doc(db, "rooms", roomCode, "users", accountId));
       if (rData.isLocked && rData.adminId !== accountId && !(uCheck.exists() && !uCheck.data().kicked)) {
-        errEl.textContent = "🔒 الغرفة مقفولة من قِبل الأدمن!"; errEl.style.display = "block"; btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐"; return;
+        errEl.textContent = "🔒 الغرفة مقفولة من قِبل الأدمن!";
+        errEl.style.display = "block";
+        btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
+        return;
       }
     } else {
-      await setDoc(rRef, { code: roomCode, passHash, adminId: accountId, createdBy: name, isLocked: false, copyProtection: false, ttlSeconds: 0, createdAt: serverTimestamp() });
+      await setDoc(rRef, {
+        code: roomCode,
+        passHash,
+        adminId: accountId,
+        createdBy: name,
+        isLocked: false,
+        copyProtection: false,
+        ttlSeconds: 0,
+        createdAt: serverTimestamp()
+      });
     }
 
     const uRef = doc(db, "rooms", roomCode, "users", accountId);
     const uSnap = await getDoc(uRef);
     const finalAvatar = (uSnap.exists() && !avatarChanged && uSnap.data().avatar) ? uSnap.data().avatar : selectedAvatar;
-    await setDoc(uRef, { name, avatar: finalAvatar, customStatus: myCustomStatus, lastActive: Date.now(), isTyping: false, dmTypingTo: "", livePeekText: "", kicked: false }, { merge: true });
+    await setDoc(uRef, {
+      name,
+      avatar: finalAvatar,
+      customStatus: myCustomStatus,
+      lastActive: Date.now(),
+      isTyping: false,
+      dmTypingTo: "",
+      livePeekText: "",
+      kicked: false
+    }, { merge: true });
 
     currentUser = { id: accountId, name, avatar: finalAvatar, roomCode, roomPasscode: roomPass };
     localStorage.setItem("pulse_rooms_user", JSON.stringify(currentUser));
     await initUserSession(currentUser);
   } catch {
-    errEl.textContent = "⚠️ خطأ في الاتصال بقاعدة البيانات."; errEl.style.display = "block"; btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
+    errEl.textContent = "⚠️ خطأ في الاتصال بقاعدة البيانات.";
+    errEl.style.display = "block";
+    btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
   }
 }
 

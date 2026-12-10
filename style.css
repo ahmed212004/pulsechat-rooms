@@ -1724,3 +1724,19 @@ body:not(.in-room) #app-layout,
 body:not(.in-room) .chat-header {
   display: none !important;
 }
+
+/* تثبيت قائمة المرفقات داخل منطقة الشات وعدم تداخلها مع القائمة الجانبية */
+.chat-area {
+  position: relative;
+}
+
+#attach-menu {
+  position: absolute !important;
+  bottom: 68px !important;
+  right: 12px !important;
+  left: auto !important;
+  max-width: calc(100% - 24px) !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  z-index: 950 !important;
+}

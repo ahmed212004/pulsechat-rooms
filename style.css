@@ -1678,3 +1678,77 @@ body.cinema-mode #cinema-danmaku-layer {
   justify-content: center !important;
   font-size: 13px !important;
 }
+/* ==========================================
+   تثبيت الهيدر: بيانات الغرفة يمين والأزرار شمال
+   ========================================== */
+.chat-area .chat-header {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 6px 8px !important;
+  gap: 6px !important;
+}
+
+.chat-area .chat-header .header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.chat-area .chat-header .chat-header-info {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.chat-area .chat-header .chat-header-info h3 {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 12.5px !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.chat-area .chat-header #header-my-avatar {
+  width: 30px !important;
+  height: 30px !important;
+  flex-shrink: 0 !important;
+}
+
+.chat-area .chat-header #header-msg-count {
+  font-size: 10px !important;
+  padding: 2px 5px !important;
+  flex-shrink: 0 !important;
+}
+
+.chat-area .chat-header .header-actions {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 3px !important;
+  flex-shrink: 0 !important;
+  margin-right: auto !important;
+}
+
+.chat-area .chat-header .header-actions .pill-btn {
+  position: static !important;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 13px !important;
+  flex-shrink: 0 !important;
+}

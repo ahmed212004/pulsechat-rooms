@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFirestore, collection, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, limitToLast, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { deriveEncryptionKey, hashPasscode, encryptText, decryptText } from "./crypto.js";
+import { deriveEncryptionKey, getDmEncryptionKey, hashPasscode, encryptText, decryptText } from "./crypto.js";
 import { initRoomFeatures } from "./features.js";
 
 const firebaseConfig = {
@@ -19,6 +19,7 @@ const notifySound = new Audio("https://assets.mixkit.co/active_storage/sfx/2354/
 const $ = (id) => document.getElementById(id);
 
 let userAvatarsMap = {};
+let roomUsersMap = {};
 let messagesCache = {};
 let latestSnapshotDocs = [];
 let currentUser = JSON.parse(localStorage.getItem("pulse_rooms_user"));
@@ -26,13 +27,32 @@ let chatStarted = false;
 let isRoomAdmin = false;
 let roomSettings = { isLocked: false, copyProtection: false, ttlSeconds: 0, adminId: "" };
 
+// حالة المحادثة النشطة (null = الشات العام للغرفة | object = شات خاص مع عضو)
+let activeDMUser = null; // { id, name, avatar, pairId, key }
+let activeMessagesUnsub = null;
+let dmUnreadCounts = {};
+let roomGeneralUnread = 0;
+
 const roomDoc = () => doc(db, "rooms", currentUser.roomCode);
 const roomUsersCol = () => collection(db, "rooms", currentUser.roomCode, "users");
 const roomUserDoc = (uid) => doc(db, "rooms", currentUser.roomCode, "users", uid);
-const roomMsgsCol = () => collection(db, "rooms", currentUser.roomCode, "messages");
-const roomMsgDoc = (mid) => doc(db, "rooms", currentUser.roomCode, "messages", mid);
 const roomFeatureDoc = (feat) => doc(db, "rooms", currentUser.roomCode, "features", feat);
 const getNtfyTopic = () => `https://ntfy.sh/pulserooms_${currentUser.roomCode.toLowerCase()}`;
+
+// مسار الرسائل الديناميكي (عام أو خاص)
+const getActiveMsgsCol = () => {
+  if (activeDMUser) {
+    return collection(db, "rooms", currentUser.roomCode, "dms", activeDMUser.pairId, "messages");
+  }
+  return collection(db, "rooms", currentUser.roomCode, "messages");
+};
+
+const getActiveMsgDoc = (mid) => {
+  if (activeDMUser) {
+    return doc(db, "rooms", currentUser.roomCode, "dms", activeDMUser.pairId, "messages", mid);
+  }
+  return doc(db, "rooms", currentUser.roomCode, "messages", mid);
+};
 
 // ==========================================
 // 1. الغرف الأخيرة (Recent Rooms) & رابط الدعوة
@@ -54,10 +74,7 @@ function renderRecentRooms() {
   const listEl = $("recent-rooms-list");
   if (!box || !listEl) return;
   const list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
-  if (list.length === 0) {
-    box.style.display = "none";
-    return;
-  }
+  if (list.length === 0) { box.style.display = "none"; return; }
   box.style.display = "block";
   listEl.innerHTML = list.map((r, idx) => `
     <div class="recent-room-item" onclick="quickJoinRecent(${idx})">
@@ -148,7 +165,13 @@ if ($("save-avatar-btn")) $("save-avatar-btn").onclick = async () => {
 // ==========================================
 const updatePresence = (isTyping = false) => {
   if (!currentUser) return;
-  setDoc(roomUserDoc(currentUser.id), { name: currentUser.name, avatar: currentUser.avatar, lastActive: Date.now(), isTyping }, { merge: true });
+  setDoc(roomUserDoc(currentUser.id), {
+    name: currentUser.name,
+    avatar: currentUser.avatar,
+    lastActive: Date.now(),
+    isTyping: activeDMUser ? false : isTyping,
+    dmTypingTo: activeDMUser && isTyping ? activeDMUser.id : ""
+  }, { merge: true });
 };
 
 const copyInviteLink = () => {
@@ -160,7 +183,13 @@ if ($("copy-link-header-btn")) $("copy-link-header-btn").onclick = copyInviteLin
 
 async function sendSystemAlert(alertText) {
   if (!currentUser) return;
-  await addDoc(roomMsgsCol(), { isSystem: true, text: await encryptText(alertText), senderId: currentUser.id, senderName: currentUser.name, createdAt: serverTimestamp() });
+  await addDoc(collection(db, "rooms", currentUser.roomCode, "messages"), {
+    isSystem: true,
+    text: await encryptText(alertText),
+    senderId: currentUser.id,
+    senderName: currentUser.name,
+    createdAt: serverTimestamp()
+  });
 }
 
 if ($("toggle-lock-btn")) $("toggle-lock-btn").onclick = async () => {
@@ -183,7 +212,7 @@ if ($("ttl-select")) $("ttl-select").onchange = async (e) => {
 };
 if ($("nuke-room-btn")) $("nuke-room-btn").onclick = async () => {
   if (!isRoomAdmin || !confirm("⚠️ مسح جميع رسائل الغرفة نهائياً؟")) return;
-  const snap = await getDocs(roomMsgsCol());
+  const snap = await getDocs(collection(db, "rooms", currentUser.roomCode, "messages"));
   await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
   await setDoc(roomFeatureDoc("pinned_msg"), { msgId: null });
   await sendSystemAlert("💣 قام الأدمن بمسح سجل الغرفة");
@@ -201,7 +230,9 @@ document.addEventListener("contextmenu", (e) => { if (roomSettings.copyProtectio
 setInterval(() => {
   if (!currentUser || !latestSnapshotDocs.length) return;
   const now = Date.now();
-  latestSnapshotDocs.forEach(d => { if (d.data().expiresAt && now >= d.data().expiresAt) deleteDoc(roomMsgDoc(d.id)).catch(() => {}); });
+  latestSnapshotDocs.forEach(d => {
+    if (d.data().expiresAt && now >= d.data().expiresAt) deleteDoc(getActiveMsgDoc(d.id)).catch(() => {});
+  });
 }, 2500);
 
 async function initUserSession(user) {
@@ -255,7 +286,7 @@ async function attemptLogin() {
     const uRef = doc(db, "rooms", roomCode, "users", accountId);
     const uSnap = await getDoc(uRef);
     const finalAvatar = (uSnap.exists() && !avatarChanged && uSnap.data().avatar) ? uSnap.data().avatar : selectedAvatar;
-    await setDoc(uRef, { name, avatar: finalAvatar, lastActive: Date.now(), isTyping: false, kicked: false }, { merge: true });
+    await setDoc(uRef, { name, avatar: finalAvatar, lastActive: Date.now(), isTyping: false, dmTypingTo: "", kicked: false }, { merge: true });
 
     currentUser = { id: accountId, name, avatar: finalAvatar, roomCode, roomPasscode: roomPass };
     localStorage.setItem("pulse_rooms_user", JSON.stringify(currentUser));
@@ -268,13 +299,13 @@ async function attemptLogin() {
 if ($("join-btn")) $("join-btn").onclick = attemptLogin;
 if ($("passcode-input")) $("passcode-input").addEventListener("keypress", (e) => { if (e.key === "Enter") attemptLogin(); });
 if ($("logout-btn")) $("logout-btn").onclick = async () => {
-  if (currentUser) await setDoc(roomUserDoc(currentUser.id), { lastActive: 0, isTyping: false }, { merge: true });
+  if (currentUser) await setDoc(roomUserDoc(currentUser.id), { lastActive: 0, isTyping: false, dmTypingTo: "" }, { merge: true });
   localStorage.removeItem("pulse_rooms_user");
   window.location.href = window.location.pathname;
 };
 
 // ==========================================
-// 4. التمرير السريع، العداد، وتثبيت الرسائل
+// 4. التبديل بين الشات العام والمحادثات الخاصة (DM)
 // ==========================================
 const msgContainer = $("messages-container");
 const msgInput = $("msg-input");
@@ -283,11 +314,59 @@ const unreadBadge = $("unread-badge");
 let unreadCount = 0;
 const defaultTitle = "PulseChat Rooms — غرف مشفرة";
 
+window.openPrivateChat = async (targetUserId) => {
+  if (!currentUser || targetUserId === currentUser.id) return;
+  const targetUser = roomUsersMap[targetUserId];
+  if (!targetUser) return;
+
+  const pairId = [currentUser.id, targetUserId].sort().join("__");
+  const dmKey = await getDmEncryptionKey(currentUser.roomCode, currentUser.roomPasscode, currentUser.id, targetUserId);
+
+  activeDMUser = {
+    id: targetUserId,
+    name: targetUser.name,
+    avatar: targetUser.avatar,
+    pairId,
+    key: dmKey
+  };
+
+  dmUnreadCounts[targetUserId] = 0;
+  document.body.classList.add("in-dm-mode");
+  $("header-room-title").innerHTML = `💬 خاص: <span style="color:#d8b4fe;">${targetUser.name}</span>`;
+  msgInput.placeholder = `رسالة خاصة مشفرة لـ ${targetUser.name}...`;
+  $("pinned-banner").style.display = "none";
+
+  // إغلاق القائمة الجانبية في الموبايل
+  sidebar.classList.remove("open");
+  overlay.classList.remove("open");
+
+  renderUsersSidebar();
+  subscribeToActiveMessages();
+};
+
+window.switchToPublicRoom = () => {
+  if (!activeDMUser) return;
+  activeDMUser = null;
+  roomGeneralUnread = 0;
+  document.body.classList.remove("in-dm-mode");
+  $("header-room-title").textContent = currentUser.roomCode;
+  msgInput.placeholder = "اكتب رسالة مشفرة...";
+  sidebar.classList.remove("open");
+  overlay.classList.remove("open");
+
+  renderUsersSidebar();
+  subscribeToActiveMessages();
+};
+
+// ==========================================
+// 5. التمرير السريع، العداد، وتثبيت الرسائل
+// ==========================================
 const isNearBottom = () => !msgContainer || (msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 130);
 
 function updateUnreadUI() {
-  document.title = unreadCount > 0 ? `(${unreadCount}) 💬 رسالة جديدة!` : defaultTitle;
-  if ($("sidebar-unread-msgs")) $("sidebar-unread-msgs").textContent = unreadCount;
+  const totalUnread = unreadCount + roomGeneralUnread + Object.values(dmUnreadCounts).reduce((a, b) => a + b, 0);
+  document.title = totalUnread > 0 ? `(${totalUnread}) 💬 رسالة جديدة!` : defaultTitle;
+  if ($("sidebar-unread-msgs")) $("sidebar-unread-msgs").textContent = totalUnread;
   if (unreadBadge) {
     unreadBadge.style.display = unreadCount > 0 ? "flex" : "none";
     unreadBadge.textContent = unreadCount;
@@ -321,9 +400,9 @@ if (scrollBottomBtn) {
 }
 window.addEventListener("focus", () => { if (isNearBottom()) clearUnread(); });
 
-// تثبيت الرسالة (Pin Message)
 let pinnedMsgId = null;
 window.pinMessage = async (msgId) => {
+  if (activeDMUser) return alert("التثبيت متاح في الشات العام للغرفة فقط.");
   const m = messagesCache[msgId];
   if (!m || !currentUser) return;
   const plain = await decryptText(m.text);
@@ -353,7 +432,7 @@ if ($("pinned-banner")) {
 }
 
 // ==========================================
-// 5. إرسال الرسائل، الملفات، التصويت، والواجهة
+// 6. إرسال الرسائل، الملفات، التصويت، والواجهة
 // ==========================================
 const sidebar = $("sidebar"), overlay = $("sidebar-overlay");
 if ($("open-sidebar")) $("open-sidebar").onclick = () => { sidebar.classList.add("open"); overlay.classList.add("open"); };
@@ -381,11 +460,11 @@ window.openReactMenu = (e, msgId) => {
 };
 document.addEventListener("click", () => { if (reactPopup) reactPopup.style.display = "none"; });
 reactPopup?.querySelectorAll("span").forEach(sp => {
-  sp.onclick = () => { if (activeReactMsgId && currentUser) updateDoc(roomMsgDoc(activeReactMsgId), { [`reactions.${currentUser.id}`]: sp.textContent }); };
+  sp.onclick = () => { if (activeReactMsgId && currentUser) updateDoc(getActiveMsgDoc(activeReactMsgId), { [`reactions.${currentUser.id}`]: sp.textContent }); };
 });
 
-window.deleteMsg = (msgId) => { if (confirm("مسح الرسالة؟")) deleteDoc(roomMsgDoc(msgId)); };
-window.voteInPoll = (msgId, idx) => { if (currentUser) updateDoc(roomMsgDoc(msgId), { [`poll.votes.${currentUser.id}`]: idx }); };
+window.deleteMsg = (msgId) => { if (confirm("مسح الرسالة؟")) deleteDoc(getActiveMsgDoc(msgId)); };
+window.voteInPoll = (msgId, idx) => { if (currentUser) updateDoc(getActiveMsgDoc(msgId), { [`poll.votes.${currentUser.id}`]: idx }); };
 
 if ($("poll-btn")) $("poll-btn").onclick = () => {
   ["poll-question-input", "poll-opt-1", "poll-opt-2", "poll-opt-3", "poll-opt-4"].forEach(id => $(id).value = "");
@@ -396,9 +475,10 @@ if ($("send-poll-btn")) $("send-poll-btn").onclick = async () => {
   const q = $("poll-question-input").value.trim();
   const opts = ["poll-opt-1", "poll-opt-2", "poll-opt-3", "poll-opt-4"].map(id => $(id).value.trim()).filter(Boolean);
   if (!q || opts.length < 2) return alert("⚠️ اكتب سؤال وخيارين على الأقل!");
-  const encQ = await encryptText(q);
-  const encOpts = await Promise.all(opts.map(o => encryptText(o)));
-  await addDoc(roomMsgsCol(), {
+  const activeKey = activeDMUser ? activeDMUser.key : null;
+  const encQ = await encryptText(q, activeKey);
+  const encOpts = await Promise.all(opts.map(o => encryptText(o, activeKey)));
+  await addDoc(getActiveMsgsCol(), {
     text: encQ, poll: { question: encQ, options: encOpts, votes: {} }, reactions: {}, seenBy: {},
     expiresAt: roomSettings.ttlSeconds > 0 ? Date.now() + (roomSettings.ttlSeconds * 1000) : null,
     senderId: currentUser.id, senderName: currentUser.name, senderAvatar: currentUser.avatar, createdAt: serverTimestamp()
@@ -406,7 +486,6 @@ if ($("send-poll-btn")) $("send-poll-btn").onclick = async () => {
   $("poll-modal").style.display = "none";
 };
 
-// ضغط الصور
 if ($("img-btn")) $("img-btn").onclick = () => $("img-input").click();
 if ($("img-input")) $("img-input").onchange = (e) => {
   const file = e.target.files[0]; if (!file) return;
@@ -427,16 +506,11 @@ if ($("img-input")) $("img-input").onchange = (e) => {
   e.target.value = "";
 };
 
-// رفع الملفات والمستندات (حتى 700 كيلوبايت)
 if ($("file-btn")) $("file-btn").onclick = () => $("file-input").click();
 if ($("file-input")) $("file-input").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  if (file.size > 700 * 1024) {
-    alert("⚠️ الحد الأقصى لحجم الملف هو 700 كيلوبايت.");
-    e.target.value = "";
-    return;
-  }
+  if (file.size > 700 * 1024) { alert("⚠️ الحد الأقصى لحجم الملف هو 700 كيلوبايت."); e.target.value = ""; return; }
   const reader = new FileReader();
   reader.onload = () => {
     const sizeKB = Math.max(1, Math.round(file.size / 1024)) + " KB";
@@ -446,7 +520,6 @@ if ($("file-input")) $("file-input").onchange = (e) => {
   e.target.value = "";
 };
 
-// ريكورد صوتي
 let mediaRecorder = null, audioChunks = [];
 if ($("mic-btn")) $("mic-btn").onclick = async () => {
   if (mediaRecorder?.state === "recording") { mediaRecorder.stop(); $("mic-btn").classList.remove("recording"); $("mic-btn").textContent = "🎤"; return; }
@@ -469,15 +542,24 @@ $("emoji-picker")?.querySelectorAll("span").forEach(sp => { sp.onclick = () => {
 
 async function sendMessage(text, image = null, audio = null, file = null) {
   if (!currentUser) return;
-  const encryptedText = text ? await encryptText(text) : "";
-  const encryptedReply = replyToData ? { name: replyToData.name, text: await encryptText(replyToData.text) } : null;
+  const activeKey = activeDMUser ? activeDMUser.key : null;
+  const encryptedText = text ? await encryptText(text, activeKey) : "";
+  const encryptedReply = replyToData ? { name: replyToData.name, text: await encryptText(replyToData.text, activeKey) } : null;
   replyToData = null; $("reply-preview").style.display = "none";
   updatePresence(false);
-  await addDoc(roomMsgsCol(), {
+
+  await addDoc(getActiveMsgsCol(), {
     text: encryptedText, image, audio, file, replyTo: encryptedReply, reactions: {}, seenBy: {},
     expiresAt: roomSettings.ttlSeconds > 0 ? Date.now() + (roomSettings.ttlSeconds * 1000) : null,
     senderId: currentUser.id, senderName: currentUser.name, senderAvatar: currentUser.avatar, createdAt: serverTimestamp()
   });
+
+  // إرسال إشعار تنبيه للطرف الآخر في المحادثة الخاصة
+  if (activeDMUser) {
+    await setDoc(doc(db, "rooms", currentUser.roomCode, "users", activeDMUser.id), {
+      [`dmPing.${currentUser.id}`]: Date.now()
+    }, { merge: true });
+  }
 }
 
 async function handleFormSubmit(e) {
@@ -499,10 +581,10 @@ msgInput?.addEventListener("input", () => {
 });
 
 // ==========================================
-// 6. الرندر الجزئي السريع للرسائل
+// 7. الرندر الجزئي السريع للرسائل والقائمة الجانبية
 // ==========================================
-async function buildMessageElement(id, m) {
-  const plainText = await decryptText(m.text);
+async function buildMessageElement(id, m, activeKey = null) {
+  const plainText = await decryptText(m.text, activeKey);
 
   if (m.isSystem) {
     const sysDiv = document.createElement("div");
@@ -512,7 +594,7 @@ async function buildMessageElement(id, m) {
     return sysDiv;
   }
 
-  const plainReplyText = m.replyTo ? await decryptText(m.replyTo.text) : "";
+  const plainReplyText = m.replyTo ? await decryptText(m.replyTo.text, activeKey) : "";
   const isMe = m.senderId === currentUser.id;
   const senderAvatar = userAvatarsMap[m.senderId] || m.senderAvatar || "👤";
   const seenEntries = m.seenBy ? Object.keys(m.seenBy).filter(uid => uid !== m.senderId) : [];
@@ -527,8 +609,8 @@ async function buildMessageElement(id, m) {
 
   let pollHTML = "";
   if (m.poll && Array.isArray(m.poll.options)) {
-    const decQuestion = await decryptText(m.poll.question);
-    const decOptions = await Promise.all(m.poll.options.map(o => decryptText(o)));
+    const decQuestion = await decryptText(m.poll.question, activeKey);
+    const decOptions = await Promise.all(m.poll.options.map(o => decryptText(o, activeKey)));
     const votesMap = m.poll.votes || {};
     const totalVotes = Object.keys(votesMap).length;
     const myVote = votesMap[currentUser.id];
@@ -575,12 +657,140 @@ async function buildMessageElement(id, m) {
       <div class="msg-actions">
         <button type="button" class="act-btn" onclick="openReactMenu(event, '${id}')" title="رياكت">+😊</button>
         <button type="button" class="act-btn" onclick="setReply('${safeName}', '${safeText}')" title="رد">↩ رد</button>
-        <button type="button" class="act-btn" onclick="pinMessage('${id}')" title="تثبيت في الأعلى">📌</button>
+        ${!activeDMUser ? `<button type="button" class="act-btn" onclick="pinMessage('${id}')" title="تثبيت في الأعلى">📌</button>` : ""}
         ${(isMe || isRoomAdmin) ? `<button type="button" class="act-btn" onclick="deleteMsg('${id}')" title="حذف">🗑️</button>` : ""}
       </div>
     </div>`;
   return wrapper;
 }
+
+function subscribeToActiveMessages() {
+  if (activeMessagesUnsub) {
+    activeMessagesUnsub();
+    activeMessagesUnsub = null;
+  }
+
+  msgContainer.innerHTML = "";
+  messagesCache = {};
+  unreadCount = 0;
+  updateUnreadUI();
+
+  const currentDM = activeDMUser;
+  const activeKey = currentDM ? currentDM.key : null;
+  let initialDone = false;
+
+  activeMessagesUnsub = onSnapshot(query(getActiveMsgsCol(), orderBy("createdAt", "asc"), limitToLast(60)), async (snapshot) => {
+    latestSnapshotDocs = snapshot.docs;
+    const wasAtBottom = isNearBottom();
+    $("header-msg-count").textContent = `${snapshot.size} رسالة`;
+    if (!currentDM) $("sidebar-total-msgs").textContent = snapshot.size;
+
+    for (const change of snapshot.docChanges()) {
+      const docSnap = change.doc;
+      const id = docSnap.id;
+      const m = docSnap.data();
+
+      if (change.type === "removed") {
+        delete messagesCache[id];
+        $(`msg_${id}`)?.remove();
+        continue;
+      }
+
+      if (m.expiresAt && Date.now() >= m.expiresAt) continue;
+      messagesCache[id] = m;
+
+      const newEl = await buildMessageElement(id, m, activeKey);
+      const existingEl = $(`msg_${id}`);
+
+      if (change.type === "added") {
+        if (existingEl) {
+          existingEl.replaceWith(newEl);
+        } else {
+          msgContainer.appendChild(newEl);
+          if (initialDone && m.senderId !== currentUser.id && !m.isSystem) {
+            notifySound.play().catch(() => {});
+            if (!wasAtBottom || document.hidden) {
+              unreadCount++;
+              updateUnreadUI();
+            }
+          }
+        }
+      } else if (change.type === "modified" && existingEl) {
+        existingEl.replaceWith(newEl);
+      }
+
+      if (!m.isSystem && m.senderId !== currentUser.id && !m.seenBy?.[currentUser.id] && !document.hidden) {
+        updateDoc(getActiveMsgDoc(id), { [`seenBy.${currentUser.id}`]: { name: currentUser.name, avatar: currentUser.avatar, at: Date.now() } }).catch(() => {});
+      }
+    }
+
+    if (!initialDone || wasAtBottom) {
+      msgContainer.scrollTop = msgContainer.scrollHeight;
+      clearUnread();
+    }
+    initialDone = true;
+  });
+}
+
+function renderUsersSidebar() {
+  const list = $("online-users-list");
+  if (!list) return;
+  const now = Date.now();
+  let activeCount = 0;
+  let typingUsers = [];
+
+  // زر العودة للشات العام للغرفة
+  let html = `
+    <button type="button" class="dm-switch-btn ${!activeDMUser ? "active" : ""}" onclick="switchToPublicRoom()">
+      <span>🌐 الشات العام للغرفة</span>
+      ${roomGeneralUnread > 0 ? `<span class="dm-unread-pill">${roomGeneralUnread}</span>` : ""}
+    </button>
+  `;
+
+  Object.entries(roomUsersMap).forEach(([uid, u]) => {
+    if ((now - (u.lastActive || 0)) < 35000 && !u.kicked) {
+      activeCount++;
+      if (!activeDMUser && u.isTyping && uid !== currentUser.id) typingUsers.push(u.name);
+
+      const isMe = uid === currentUser.id;
+      const isSelectedDM = activeDMUser?.id === uid;
+      const unreadDM = dmUnreadCounts[uid] || 0;
+      const kickHTML = (isRoomAdmin && !isMe) ? `<button type="button" class="kick-btn" onclick="event.stopPropagation(); kickMember('${uid}', '${u.name}')">طرد</button>` : "";
+      const dmActionHTML = !isMe ? `<button type="button" class="dm-btn-mini" onclick="event.stopPropagation(); openPrivateChat('${uid}')">💬 خاص</button>` : "";
+
+      html += `
+        <div class="chat-item ${isSelectedDM ? "active-dm" : ""}" ${!isMe ? `onclick="openPrivateChat('${uid}')"` : ""}>
+          <div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot"></div></div>
+          <div style="flex:1; min-width:0;">
+            <div class="chat-name">${u.name} ${uid === roomSettings.adminId ? "👑" : ""} ${unreadDM > 0 ? `<span class="dm-unread-pill">${unreadDM}</span>` : ""}</div>
+            <div class="chat-status">${u.isTyping ? "✍️ يكتب..." : (isMe ? "أنت" : "اضغط للشات الخاص")}</div>
+          </div>
+          <div style="display:flex; gap:4px; align-items:center;">
+            ${dmActionHTML}
+            ${kickHTML}
+          </div>
+        </div>`;
+    }
+  });
+
+  list.innerHTML = html;
+
+  const totalPendingDMs = Object.values(dmUnreadCounts).reduce((a, b) => a + b, 0);
+  $("mob-online-badge").textContent = totalPendingDMs > 0 ? `${activeCount} (${totalPendingDMs}💬)` : activeCount;
+
+  const sub = $("status-subtitle");
+  if (activeDMUser) {
+    const target = roomUsersMap[activeDMUser.id];
+    const isTypingToMe = target?.dmTypingTo === currentUser.id;
+    sub.textContent = isTypingToMe ? `✍️ ${activeDMUser.name} يكتب لك خاص...` : `🔒 تشفير خاص بينكما فقط`;
+    sub.style.color = isTypingToMe ? "#d8b4fe" : "#38bdf8";
+  } else {
+    sub.textContent = typingUsers.length ? `✍️ ${typingUsers.join(" و ")} يكتب...` : `● ${activeCount} أونلاين`;
+    sub.style.color = typingUsers.length ? "#38bdf8" : "#22c55e";
+  }
+}
+
+let lastProcessedDmPings = {};
 
 function startChatListeners() {
   onSnapshot(roomDoc(), (d) => {
@@ -603,11 +813,10 @@ function startChatListeners() {
     banner.textContent = alerts.join("  |  ");
   });
 
-  // الاستماع للرسالة المثبتة
   onSnapshot(roomFeatureDoc("pinned_msg"), async (d) => {
     const banner = $("pinned-banner");
     const contentEl = $("pinned-content");
-    if (!banner || !contentEl) return;
+    if (!banner || !contentEl || activeDMUser) return;
     if (d.exists() && d.data().msgId) {
       pinnedMsgId = d.data().msgId;
       const decText = await decryptText(d.data().preview);
@@ -620,77 +829,37 @@ function startChatListeners() {
   });
 
   onSnapshot(roomUsersCol(), (snap) => {
-    const list = $("online-users-list");
-    list.innerHTML = "";
-    let activeCount = 0, typingUsers = [];
-    const now = Date.now();
+    roomUsersMap = {};
     snap.forEach(d => {
       const u = d.data();
-      if (d.id === currentUser.id && u.kicked) { alert("🚫 تم استبعادك من الغرفة."); localStorage.removeItem("pulse_rooms_user"); window.location.href = window.location.pathname; return; }
-      if (u.avatar) userAvatarsMap[d.id] = u.avatar;
-      if ((now - (u.lastActive || 0)) < 35000 && !u.kicked) {
-        activeCount++;
-        if (u.isTyping && d.id !== currentUser.id) typingUsers.push(u.name);
-        const kickHTML = (isRoomAdmin && d.id !== currentUser.id) ? `<button type="button" class="kick-btn" onclick="kickMember('${d.id}', '${u.name}')">طرد</button>` : "";
-        list.innerHTML += `<div class="chat-item"><div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot"></div></div><div><div class="chat-name">${u.name} ${d.id === roomSettings.adminId ? "👑" : ""}</div><div class="chat-status">${u.isTyping ? "✍️ يكتب..." : "متصل"}</div></div>${kickHTML}</div>`;
-      }
-    });
-    $("mob-online-badge").textContent = activeCount;
-    const sub = $("status-subtitle");
-    sub.textContent = typingUsers.length ? `✍️ ${typingUsers.join(" و ")} يكتب...` : `● ${activeCount} أونلاين`;
-    sub.style.color = typingUsers.length ? "#38bdf8" : "#22c55e";
-  });
-
-  let initialDone = false;
-  onSnapshot(query(roomMsgsCol(), orderBy("createdAt", "asc"), limitToLast(60)), async (snapshot) => {
-    latestSnapshotDocs = snapshot.docs;
-    const wasAtBottom = isNearBottom();
-    $("header-msg-count").textContent = `${snapshot.size} رسالة`;
-    $("sidebar-total-msgs").textContent = snapshot.size;
-
-    for (const change of snapshot.docChanges()) {
-      const docSnap = change.doc;
-      const id = docSnap.id;
-      const m = docSnap.data();
-
-      if (change.type === "removed") {
-        delete messagesCache[id];
-        $(`msg_${id}`)?.remove();
-        continue;
-      }
-
-      if (m.expiresAt && Date.now() >= m.expiresAt) continue;
-      messagesCache[id] = m;
-
-      const newEl = await buildMessageElement(id, m);
-      const existingEl = $(`msg_${id}`);
-
-      if (change.type === "added") {
-        if (existingEl) {
-          existingEl.replaceWith(newEl);
-        } else {
-          msgContainer.appendChild(newEl);
-          if (initialDone && m.senderId !== currentUser.id && !m.isSystem) {
-            notifySound.play().catch(() => {});
-            if (!wasAtBottom || document.hidden) {
-              unreadCount++;
-              updateUnreadUI();
-            }
-          }
+      if (d.id === currentUser.id) {
+        if (u.kicked) {
+          alert("🚫 تم استبعادك من الغرفة.");
+          localStorage.removeItem("pulse_rooms_user");
+          window.location.href = window.location.pathname;
+          return;
         }
-      } else if (change.type === "modified" && existingEl) {
-        existingEl.replaceWith(newEl);
+        // استقبال إشعارات الرسائل الخاصة من أعضاء الغرفة
+        if (u.dmPing) {
+          Object.entries(u.dmPing).forEach(([senderId, pingTs]) => {
+            if (!lastProcessedDmPings[senderId]) {
+              lastProcessedDmPings[senderId] = pingTs;
+            } else if (pingTs > lastProcessedDmPings[senderId]) {
+              lastProcessedDmPings[senderId] = pingTs;
+              if (activeDMUser?.id !== senderId) {
+                dmUnreadCounts[senderId] = (dmUnreadCounts[senderId] || 0) + 1;
+                notifySound.play().catch(() => {});
+                updateUnreadUI();
+              }
+            }
+          });
+        }
       }
-
-      if (!m.isSystem && m.senderId !== currentUser.id && !m.seenBy?.[currentUser.id] && !document.hidden) {
-        updateDoc(roomMsgDoc(id), { [`seenBy.${currentUser.id}`]: { name: currentUser.name, avatar: currentUser.avatar, at: Date.now() } }).catch(() => {});
-      }
-    }
-
-    if (!initialDone || wasAtBottom) {
-      msgContainer.scrollTop = msgContainer.scrollHeight;
-      clearUnread();
-    }
-    initialDone = true;
+      if (u.avatar) userAvatarsMap[d.id] = u.avatar;
+      roomUsersMap[d.id] = u;
+    });
+    renderUsersSidebar();
   });
+
+  subscribeToActiveMessages();
 }

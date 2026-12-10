@@ -1117,3 +1117,74 @@ body.copy-protected #messages-container {
   font-size: 10.5px;
   color: var(--text-muted);
 }
+
+/* ==========================================
+   المحادثات الخاصة المنفصلة (Private DMs)
+   ========================================== */
+.dm-switch-btn {
+  width: 100%;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #38bdf8;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: 0.15s;
+}
+.dm-switch-btn.active {
+  background: #38bdf8;
+  color: #0f172a;
+}
+
+.chat-item {
+  cursor: pointer;
+  transition: background 0.15s;
+  border-radius: 12px;
+  padding: 6px 8px;
+}
+.chat-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.chat-item.active-dm {
+  background: rgba(168, 85, 247, 0.18);
+  border: 1px solid rgba(168, 85, 247, 0.45);
+}
+
+.dm-unread-pill {
+  background: #ef4444;
+  color: white;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  margin-right: 4px;
+}
+
+.dm-btn-mini {
+  background: rgba(168, 85, 247, 0.18);
+  color: #d8b4fe;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* تمييز الهيدر وشريط الكتابة أثناء فتح محادثة خاصة */
+body.in-dm-mode .chat-header {
+  border-bottom-color: rgba(168, 85, 247, 0.45);
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.12), transparent);
+}
+body.in-dm-mode .input-bar {
+  border-top-color: rgba(168, 85, 247, 0.45);
+}
+body.in-dm-mode .send-btn {
+  background: #a855f7;
+}

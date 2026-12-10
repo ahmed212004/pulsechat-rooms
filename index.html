@@ -342,21 +342,26 @@
           </div>
         </div>
         <div class="header-actions">
-          <button type="button" class="pill-btn" id="pomo-header-btn" title="مؤقت التركيز بومودورو">⏱️ <span id="header-pomo-badge" style="display:none; font-weight:700; color:#38bdf8;">25:00</span></button>
-          <button type="button" class="pill-btn" id="search-toggle-btn" title="بحث سريع في الشات">🔍</button>
-          <button type="button" class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
-          <button type="button" class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
-          <button type="button" class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
+          <button type="button" class="pill-btn" id="search-toggle-btn" title="بحث سريع">🔍</button>
           <button type="button" class="pill-btn" id="voice-call-btn" title="مكالمة صوتية">📞</button>
           <button type="button" class="pill-btn" id="video-call-btn" title="مكالمة فيديو">📹</button>
-          <button type="button" class="pill-btn" id="game-btn" title="لعبة XO لايف">🎮</button>
-          <button type="button" class="pill-btn" id="poll-btn" title="إنشاء تصويت سريع">📊</button>
-          <button type="button" class="pill-btn" id="board-btn" title="سبورة رسم مشتركة">🖌️</button>
-          <button type="button" class="pill-btn" id="music-btn" title="مشاركة Spotify / SoundCloud">🎧</button>
-          <button type="button" class="pill-btn" id="yt-btn" title="مشاهدة يوتيوب سوا">📺</button>
-          <button type="button" class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
-          <button type="button" class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
+          <button type="button" class="pill-btn" id="more-tools-btn" title="أدوات الغرفة">⋮</button>
         </div>
+      </div>
+
+      <!-- قائمة أدوات الغرفة المنسدلة للموبايل -->
+      <div id="tools-dropdown" style="display:none;">
+        <button type="button" id="pomo-header-btn">⏱️ مؤقت التركيز <span id="header-pomo-badge" style="display:none; color:#38bdf8;">25:00</span></button>
+        <button type="button" id="game-btn">🎮 لعبة XO لايف</button>
+        <button type="button" id="poll-btn">📊 إنشاء تصويت</button>
+        <button type="button" id="board-btn">🖌️ سبورة رسم</button>
+        <button type="button" id="yt-btn">📺 يوتيوب وسينما</button>
+        <button type="button" id="music-btn">🎧 موسيقى</button>
+        <button type="button" id="copy-link-header-btn">🔗 نسخ الرابط</button>
+        <button type="button" id="notif-btn">🔔 الإشعارات</button>
+        <button type="button" id="theme-toggle">🎨 تغيير الثيم</button>
+        <button type="button" id="install-app-btn" style="display:none; color:#38bdf8;">📲 تثبيت التطبيق</button>
+        <button type="button" id="logout-btn" style="color:#f87171;">🚪 خروج</button>
       </div>
 
       <!-- شريط البحث اللحظي في الشات -->
@@ -415,16 +420,21 @@
         <span>🎉</span><span>🤔</span><span>👀</span><span>💯</span><span>🚀</span><span>☕</span>
       </div>
 
+      <!-- قائمة المرفقات والأدوات السرية فوق شريط الكتابة -->
+      <div id="attach-menu" style="display:none;">
+        <button type="button" id="img-btn">🖼️ صورة</button>
+        <button type="button" id="file-btn">📎 ملف</button>
+        <button type="button" id="view-once-btn">1️⃣ لمرة واحدة</button>
+        <button type="button" id="live-peek-btn">👁️ بث الكتابة</button>
+        <button type="button" id="fx-menu-btn">✨ تأثيرات سرية</button>
+      </div>
+      <input type="file" id="img-input" accept="image/*" style="display: none;">
+      <input type="file" id="file-input" style="display: none;">
+
       <form class="input-bar" id="chat-form" onsubmit="return false;">
+        <button type="button" class="icon-btn" id="attach-toggle-btn" title="مرفقات وميزات">➕</button>
         <button type="button" class="icon-btn" id="emoji-btn">😊</button>
-        <button type="button" class="icon-btn" id="view-once-btn" title="وضع المشاهدة لمرة واحدة">1️⃣</button>
-        <button type="button" class="icon-btn" id="live-peek-btn" title="بث حروفك لايف أثناء الكتابة">👁️</button>
-        <button type="button" class="icon-btn" id="img-btn" title="إرسال صورة">🖼️</button>
-        <input type="file" id="img-input" accept="image/*" style="display: none;">
-        <button type="button" class="icon-btn" id="file-btn" title="إرسال ملف">📎</button>
-        <input type="file" id="file-input" style="display: none;">
         <input type="text" id="msg-input" placeholder="اكتب رسالة أو / للأوامر..." autocomplete="off">
-        <button type="button" class="icon-btn" id="fx-menu-btn" title="تأثيرات الإرسال السرية">✨</button>
         <button type="button" class="icon-btn" id="mic-btn" title="تسجيل ريكورد">🎤</button>
         <button type="submit" class="send-btn" id="send-msg-btn" title="إرسال">➤</button>
       </form>

@@ -742,6 +742,33 @@ document.addEventListener("click", () => {
   if (fxMenu) fxMenu.style.display = "none";
   if (slashMenu) slashMenu.style.display = "none";
 });
+const toolsDropdown = $("tools-dropdown");
+const attachMenu = $("attach-menu");
+
+if ($("more-tools-btn") && toolsDropdown) {
+  $("more-tools-btn").onclick = (e) => {
+    e.stopPropagation();
+    toolsDropdown.style.display = toolsDropdown.style.display === "grid" ? "none" : "grid";
+  };
+  toolsDropdown.querySelectorAll("button").forEach(b => {
+    b.addEventListener("click", () => { toolsDropdown.style.display = "none"; });
+  });
+}
+
+if ($("attach-toggle-btn") && attachMenu) {
+  $("attach-toggle-btn").onclick = (e) => {
+    e.stopPropagation();
+    attachMenu.style.display = attachMenu.style.display === "flex" ? "none" : "flex";
+  };
+  attachMenu.querySelectorAll("button:not(#fx-menu-btn)").forEach(b => {
+    b.addEventListener("click", () => { attachMenu.style.display = "none"; });
+  });
+}
+
+document.addEventListener("click", () => {
+  if (toolsDropdown) toolsDropdown.style.display = "none";
+  if (attachMenu) attachMenu.style.display = "none";
+});
 
 reactPopup?.querySelectorAll("span").forEach(sp => {
   sp.onclick = () => { if (activeReactMsgId && currentUser) updateDoc(getActiveMsgDoc(activeReactMsgId), { [`reactions.${currentUser.id}`]: sp.textContent }); };

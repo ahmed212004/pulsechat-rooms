@@ -1462,3 +1462,115 @@ body.cinema-mode #cinema-danmaku-layer {
   cursor: pointer;
   padding: 2px 6px;
 }
+
+/* ==========================================
+   تحسين استجابة الموبايل (Mobile Responsive Polish)
+   ========================================== */
+.chat-header {
+  flex-wrap: nowrap !important;
+  padding: 8px 10px !important;
+  min-height: 54px;
+}
+.header-left {
+  flex: 1;
+  min-width: 0;
+  gap: 6px !important;
+}
+.chat-header-info h3 {
+  font-size: 13.5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-actions {
+  display: flex;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  flex-shrink: 0;
+}
+.header-actions .pill-btn {
+  padding: 6px 9px !important;
+  font-size: 14px;
+}
+
+/* القائمة المنسدلة لأدوات الهيدر */
+#tools-dropdown {
+  position: absolute;
+  top: 56px;
+  left: 10px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  z-index: 960;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  width: min(310px, 92vw);
+}
+#tools-dropdown button {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid transparent;
+  color: var(--text-main);
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+#tools-dropdown button:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+/* قائمة المرفقات فوق شريط الكتابة */
+#attach-menu {
+  position: fixed;
+  bottom: 62px;
+  right: 12px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: 950;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+  max-width: 92vw;
+}
+#attach-menu button {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#attach-menu button.active-toggle {
+  border-color: #38bdf8;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+}
+
+/* توسيع حقل الكتابة ليكون مريحاً جداً للمس */
+.input-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+}
+#msg-input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 10px 14px !important;
+  font-size: 14px !important;
+}
+.input-bar .icon-btn, .input-bar .send-btn {
+  flex-shrink: 0 !important;
+}

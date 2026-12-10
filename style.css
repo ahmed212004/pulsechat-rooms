@@ -1694,3 +1694,15 @@ body.cinema-mode #cinema-danmaku-layer {
     right: 0 !important;
   }
 }
+
+/* رفع القائمة الجانبية فوق الهيدر الثابت وتفعيل السكرول بداخلها */
+.sidebar {
+  z-index: 1000 !important;
+  overflow-y: auto !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+
+.overlay-bg {
+  z-index: 990 !important;
+}

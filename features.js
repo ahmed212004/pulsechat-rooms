@@ -287,7 +287,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     else { bar.style.display = "none"; frame.src = ""; }
   });
 
-  // 7. المكالمات ومشاركة الشاشة
+  // 7. المكالمات ومشاركة الشاشة (مع معالجة ذكية للأذونات والأجهزة بدون كاميرا)
   const rtcConfig = { iceServers: [{ urls: ["stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] };
   let peerConnection = null, localStream = null, remoteStream = null, screenStream = null, callTimer = null, callSec = 0;
 
@@ -300,12 +300,24 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
   };
 
   const setupMedia = async (withVideo) => {
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    let actualVideo = withVideo;
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    } catch (err) {
+      // إذا طلب مكالمة فيديو ولا توجد كاميرا متصلة بالجهاز، نجرب الصوت فقط تلقائياً
+      if (withVideo && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError")) {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        actualVideo = false;
+      } else {
+        throw err;
+      }
+    }
     remoteStream = new MediaStream();
     $("local-video").srcObject = localStream;
     $("remote-video").srcObject = remoteStream;
-    $("video-grid").style.display = withVideo ? "block" : "none";
-    $("toggle-cam-btn").style.display = withVideo ? "flex" : "none";
+    $("video-grid").style.display = actualVideo ? "block" : "none";
+    $("toggle-cam-btn").style.display = actualVideo ? "flex" : "none";
+    return actualVideo;
   };
 
   const createPC = (ref, colName) => {
@@ -325,9 +337,21 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     if (updateDb) await setDoc(roomFeatureDoc("active_call"), { status: "ended" });
   };
 
+  const showMediaError = (err) => {
+    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+      alert("⚠️ تم رفض الإذن من المتصفح أو من إعدادات خصوصية ويندوز للمايك/الكاميرا!");
+    } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+      alert("⚠️ لم يتم العثور على مايكروفون متصل بهذا الجهاز!");
+    } else if (err.name === "NotReadableError" || err.name === "TrackStartError") {
+      alert("⚠️ المايك أو الكاميرا قيد الاستخدام حالياً في برنامج آخر (مثل Zoom أو Discord)!");
+    } else {
+      alert(`⚠️ تعذر تشغيل المكالمة: ${err.message}`);
+    }
+  };
+
   const startCall = async (withVideo) => {
     try {
-      await setupMedia(withVideo);
+      const actualVideo = await setupMedia(withVideo);
       const ref = roomFeatureDoc("active_call");
       for (const sub of ["callerCandidates", "calleeCandidates"]) {
         const s = await getDocs(collection(ref, sub)); s.forEach(d => deleteDoc(d.ref));
@@ -338,7 +362,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
       const dmTarget = getActiveDMUser ? getActiveDMUser() : null;
       await setDoc(ref, {
         status: "ringing",
-        withVideo,
+        withVideo: actualVideo,
         callerId: currentUser.id,
         callerName: currentUser.name,
         targetUserId: dmTarget ? dmTarget.id : null,
@@ -349,7 +373,10 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
       $("call-modal").style.display = "flex";
       onSnapshot(collection(ref, "calleeCandidates"), (s) => s.docChanges().forEach(c => { if (c.type === "added" && peerConnection) peerConnection.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(() => {}); }));
       fetch(getNtfyTopic(), { method: "POST", body: `${currentUser.name} بيرن عليك`, headers: { "Title": `[${currentUser.roomCode}] مكالمة`, "Priority": "urgent" } }).catch(() => {});
-    } catch { alert("⚠️ اسمح بالمايك والكاميرا!"); endCall(false); }
+    } catch (err) {
+      showMediaError(err);
+      endCall(false);
+    }
   };
 
   const answerCall = async (data) => {
@@ -365,7 +392,10 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
       $("call-status-text").textContent = "🟢 متصل الآن";
       startTimer();
       onSnapshot(collection(ref, "callerCandidates"), (s) => s.docChanges().forEach(c => { if (c.type === "added" && peerConnection) peerConnection.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(() => {}); }));
-    } catch { endCall(true); }
+    } catch (err) {
+      showMediaError(err);
+      endCall(true);
+    }
   };
 
   if ($("voice-call-btn")) $("voice-call-btn").onclick = () => startCall(false);

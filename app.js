@@ -1280,6 +1280,21 @@ async function renderUsersSidebar() {
   let typingUsers = [];
   let livePeekLine = "";
 
+  // تقسيم الأعضاء إلى أونلاين وأوفلاين
+  const onlineMembers = [];
+  const offlineMembers = [];
+
+  for (const [uid, u] of Object.entries(roomUsersMap)) {
+    if (u.kicked) continue;
+    const isOnline = (now - (u.lastActive || 0)) < 35000;
+    if (isOnline) {
+      activeCount++;
+      onlineMembers.push([uid, u]);
+    } else {
+      offlineMembers.push([uid, u]);
+    }
+  }
+
   let html = `
     <button type="button" class="dm-switch-btn ${!activeDMUser ? "active" : ""}" onclick="switchToPublicRoom()">
       <span>🌐 الشات العام للغرفة</span>
@@ -1287,37 +1302,60 @@ async function renderUsersSidebar() {
     </button>
   `;
 
-  for (const [uid, u] of Object.entries(roomUsersMap)) {
-    if ((now - (u.lastActive || 0)) < 35000 && !u.kicked) {
-      activeCount++;
-      const isMe = uid === currentUser.id;
-      if (!activeDMUser && u.isTyping && !isMe) typingUsers.push(u.name);
+  // دالة مساعدة لرسم كارت العضو (سواء أونلاين أو أوفلاين)
+  const buildMemberCard = async ([uid, u], isOnline) => {
+    const isMe = uid === currentUser.id;
+    if (isOnline && !activeDMUser && u.isTyping && !isMe) typingUsers.push(u.name);
 
-      if (!isMe && u.livePeekText) {
-        if (!activeDMUser && u.livePeekTarget === "PUBLIC") {
-          const decLive = await decryptText(u.livePeekText);
-          if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب الآن: ${decLive}`;
-        } else if (activeDMUser && uid === activeDMUser.id && u.livePeekTarget === currentUser.id) {
-          const decLive = await decryptText(u.livePeekText, activeDMUser.key);
-          if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب لك: ${decLive}`;
-        }
+    if (isOnline && !isMe && u.livePeekText) {
+      if (!activeDMUser && u.livePeekTarget === "PUBLIC") {
+        const decLive = await decryptText(u.livePeekText);
+        if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب الآن: ${decLive}`;
+      } else if (activeDMUser && uid === activeDMUser.id && u.livePeekTarget === currentUser.id) {
+        const decLive = await decryptText(u.livePeekText, activeDMUser.key);
+        if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب لك: ${decLive}`;
       }
+    }
 
-      const isSelectedDM = activeDMUser?.id === uid;
-      const unreadDM = dmUnreadCounts[uid] || 0;
-      const statusLabel = u.isTyping ? "✍️ يكتب..." : (u.customStatus || (isMe ? "أنت" : "متصل"));
-      const kickHTML = (isRoomAdmin && !isMe) ? `<button type="button" class="kick-btn" onclick="event.stopPropagation(); kickMember('${uid}', '${u.name}')">طرد</button>` : "";
-      const dmActionHTML = !isMe ? `<button type="button" class="dm-btn-mini" onclick="event.stopPropagation(); openPrivateChat('${uid}')">💬 خاص</button>` : "";
+    const isSelectedDM = activeDMUser?.id === uid;
+    const unreadDM = dmUnreadCounts[uid] || 0;
 
-      html += `
-        <div class="chat-item ${isSelectedDM ? "active-dm" : ""}" ${!isMe ? `onclick="openPrivateChat('${uid}')"` : ""}>
-          <div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot"></div></div>
-          <div style="flex:1; min-width:0;">
-            <div class="chat-name">${u.name} ${uid === roomSettings.adminId ? "👑" : ""} ${unreadDM > 0 ? `<span class="dm-unread-pill">${unreadDM}</span>` : ""}</div>
-            <div class="chat-status">${statusLabel}</div>
-          </div>
-          <div style="display:flex; gap:4px; align-items:center;">${dmActionHTML}${kickHTML}</div>
-        </div>`;
+    let statusLabel = "";
+    if (isOnline) {
+      statusLabel = u.isTyping ? "✍️ يكتب..." : (u.customStatus || (isMe ? "أنت" : "متصل"));
+    } else {
+      statusLabel = "⚫ أوفلاين";
+    }
+
+    const dotStyle = isOnline ? "" : 'style="background:#64748b; box-shadow:none;"';
+    const cardStyle = isOnline ? "" : 'style="opacity:0.65;"';
+    const kickHTML = (isRoomAdmin && !isMe) ? `<button type="button" class="kick-btn" onclick="event.stopPropagation(); kickMember('${uid}', '${u.name}')">طرد</button>` : "";
+    const dmActionHTML = !isMe ? `<button type="button" class="dm-btn-mini" onclick="event.stopPropagation(); openPrivateChat('${uid}')">💬 خاص</button>` : "";
+
+    return `
+      <div class="chat-item ${isSelectedDM ? "active-dm" : ""}" ${cardStyle} ${!isMe ? `onclick="openPrivateChat('${uid}')"` : ""}>
+        <div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot" ${dotStyle}></div></div>
+        <div style="flex:1; min-width:0;">
+          <div class="chat-name">${u.name} ${uid === roomSettings.adminId ? "👑" : ""} ${unreadDM > 0 ? `<span class="dm-unread-pill">${unreadDM}</span>` : ""}</div>
+          <div class="chat-status">${statusLabel}</div>
+        </div>
+        <div style="display:flex; gap:4px; align-items:center;">${dmActionHTML}${kickHTML}</div>
+      </div>`;
+  };
+
+  // عرض الأعضاء الأونلاين أولاً
+  if (onlineMembers.length > 0) {
+    html += `<div style="font-size:11px; color:#22c55e; font-weight:700; margin:8px 4px 4px;">🟢 متواجدون الآن (${onlineMembers.length})</div>`;
+    for (const member of onlineMembers) {
+      html += await buildMemberCard(member, true);
+    }
+  }
+
+  // عرض الأعضاء الأوفلاين تحتهم
+  if (offlineMembers.length > 0) {
+    html += `<div style="font-size:11px; color:#94a3b8; font-weight:700; margin:12px 4px 4px;">⚫ أوفلاين (${offlineMembers.length})</div>`;
+    for (const member of offlineMembers) {
+      html += await buildMemberCard(member, false);
     }
   }
 
@@ -1335,11 +1373,14 @@ async function renderUsersSidebar() {
   const sub = $("status-subtitle");
   if (activeDMUser) {
     const target = roomUsersMap[activeDMUser.id];
-    const isTypingToMe = target?.dmTypingTo === currentUser.id;
-    sub.textContent = isTypingToMe ? `✍️ ${activeDMUser.name} يكتب لك خاص...` : `🔒 تشفير خاص بينكما فقط`;
-    sub.style.color = isTypingToMe ? "#d8b4fe" : "#38bdf8";
+    const targetOnline = target && (now - (target.lastActive || 0)) < 35000;
+    const isTypingToMe = targetOnline && target?.dmTypingTo === currentUser.id;
+    sub.textContent = isTypingToMe
+      ? `✍️ ${activeDMUser.name} يكتب لك خاص...`
+      : (targetOnline ? `🟢 متصل الآن • تشفير خاص` : `⚫ أوفلاين • ستصله رسالتك كإشعار`);
+    sub.style.color = isTypingToMe ? "#d8b4fe" : (targetOnline ? "#22c55e" : "#94a3b8");
   } else {
-    sub.textContent = typingUsers.length ? `✍️ ${typingUsers.join(" و ")} يكتب...` : `● ${activeCount} أونلاين`;
+    sub.textContent = typingUsers.length ? `✍️ ${typingUsers.join(" و ")} يكتب...` : `● ${activeCount} أونلاين / ${onlineMembers.length + offlineMembers.length} عضو`;
     sub.style.color = typingUsers.length ? "#38bdf8" : "#22c55e";
   }
 }

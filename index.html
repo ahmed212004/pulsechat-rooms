@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#17212b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="/manifest.json">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='12' fill='%2338bdf8'/><path d='M10 20H14L17 13L22 27L25 20H30' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
   <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='12' fill='%2338bdf8'/><path d='M10 20H14L17 13L22 27L25 20H30' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
   <title>PulseChat Rooms — غرف مشفرة</title>
@@ -55,14 +55,25 @@
       <div id="login-error"></div>
       <button type="button" class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
 
-      <!-- قائمة الغرف الأخيرة -->
       <div id="recent-rooms-box" style="display:none; margin-top: 14px; text-align: right;">
         <div style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px;">🕒 غرفك الأخيرة (اضغط للدخول السريع):</div>
         <div id="recent-rooms-list" class="recent-rooms-list"></div>
       </div>
       <button type="button" class="pill-btn" id="login-install-btn" style="display:none; width:100%; margin-top:8px; padding:10px; border-color:#38bdf8; color:#38bdf8; font-weight:700;">
-  📲 تثبيت التطبيق على جهازك
-</button>
+        📲 تثبيت التطبيق على جهازك
+      </button>
+    </div>
+  </div>
+
+  <!-- نافذة عرض رسالة المشاهدة لمرة واحدة (View-Once) -->
+  <div id="view-once-modal">
+    <div class="modal-card" style="max-width: 380px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; color: #f59e0b;">🔥 عرض لمرة واحدة فقط</h3>
+        <button type="button" class="pill-btn" id="close-view-once-btn" style="color:#f87171;">✕ إغلاق وحذف</button>
+      </div>
+      <div id="view-once-content" style="margin: 12px 0; font-size: 15px; line-height: 1.6; word-break: break-word;"></div>
+      <div style="font-size: 11px; color: #f87171;">⚠️ سيتم تدمير هذه الرسالة نهائياً فور إغلاق النافذة</div>
     </div>
   </div>
 
@@ -207,6 +218,21 @@
     <span>❤️</span><span>😂</span><span>🔥</span><span>👍</span><span>😮</span><span>😢</span>
   </div>
 
+  <!-- قائمة تأثيرات الإرسال السرية -->
+  <div id="send-fx-menu" style="display:none;">
+    <button type="button" data-fx="spoiler">🫧 حبر سري (مغبّش)</button>
+    <button type="button" data-fx="confetti">🎉 إرسال باحتفال</button>
+    <button type="button" data-fx="silent">🔕 إرسال صامت</button>
+  </div>
+
+  <!-- قائمة أوامر البوت (/) -->
+  <div id="slash-menu" style="display:none;">
+    <div class="slash-item" data-cmd="/flip "><strong>/flip</strong> <span>🪙 رمي عملة (ملك ولا كتابة)</span></div>
+    <div class="slash-item" data-cmd="/dice "><strong>/dice</strong> <span>🎲 رمي نرد عشوائي (1-6)</span></div>
+    <div class="slash-item" data-cmd="/roulette "><strong>/roulette</strong> <span>🎯 اختيار عشوائي من الغرفة</span></div>
+    <div class="slash-item" data-cmd="/secret "><strong>/secret [كلمة_السر] [الرسالة]</strong> <span>🔐 رسالة مقفولة بكلمة سر إضافية</span></div>
+  </div>
+
   <div class="overlay-bg" id="sidebar-overlay"></div>
 
   <!-- التطبيق الرئيسي -->
@@ -221,6 +247,20 @@
           </div>
         </div>
         <button type="button" class="pill-btn mobile-only" id="close-sidebar">✕</button>
+      </div>
+
+      <!-- مؤشر الحالة الشخصية (Custom Status) -->
+      <div class="custom-status-box">
+        <select id="my-status-select" class="status-select" title="اختر حالتك الحالية">
+          <option value="🟢 متاح">🟢 متاح</option>
+          <option value="📚 بذاكر">📚 بذاكر</option>
+          <option value="🎧 بسمع أغاني">🎧 بسمع أغاني</option>
+          <option value="🎮 بلعب">🎮 بلعب</option>
+          <option value="🍔 باكل">🍔 باكل</option>
+          <option value="😴 هنام">😴 هنام</option>
+          <option value="🔕 مشغول">🔕 مشغول</option>
+          <option value="CUSTOM">✏️ حالة مخصصة...</option>
+        </select>
       </div>
 
       <!-- كارت دعوة الأصدقاء للغرفة -->
@@ -327,9 +367,13 @@
         <button type="button" id="unpin-btn" class="unpin-btn" title="إلغاء التثبيت">✕</button>
       </div>
 
-      <!-- شريط يوتيوب -->
+      <!-- شريط يوتيوب + وضع السينما لايف -->
       <div id="yt-bar">
-        <button type="button" class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
+        <div class="yt-controls-row">
+          <button type="button" class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
+          <button type="button" class="pill-btn" id="cinema-mode-btn" style="padding:3px 10px; font-size:11.5px; border-color:#38bdf8; color:#38bdf8;">🍿 وضع السينما</button>
+        </div>
+        <div id="cinema-danmaku-layer"></div>
         <iframe id="yt-frame" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
       </div>
 
@@ -338,6 +382,9 @@
         <button type="button" class="yt-close" id="music-close">✕ إغلاق الصوت</button>
         <iframe id="music-frame" src="" allow="autoplay; encrypted-media"></iframe>
       </div>
+
+      <!-- شريط البث الحي للكتابة (Live Peek) -->
+      <div id="live-peek-banner" style="display:none;"></div>
 
       <div id="messages-container"></div>
 
@@ -362,13 +409,16 @@
 
       <form class="input-bar" id="chat-form" onsubmit="return false;">
         <button type="button" class="icon-btn" id="emoji-btn">😊</button>
+        <button type="button" class="icon-btn" id="view-once-btn" title="وضع المشاهدة لمرة واحدة">1️⃣</button>
+        <button type="button" class="icon-btn" id="live-peek-btn" title="بث حروفك لايف أثناء الكتابة">👁️</button>
         <button type="button" class="icon-btn" id="img-btn" title="إرسال صورة">🖼️</button>
         <input type="file" id="img-input" accept="image/*" style="display: none;">
-        <button type="button" class="icon-btn" id="file-btn" title="إرسال ملف (PDF / ZIP / مستند)">📎</button>
+        <button type="button" class="icon-btn" id="file-btn" title="إرسال ملف">📎</button>
         <input type="file" id="file-input" style="display: none;">
-        <input type="text" id="msg-input" placeholder="اكتب رسالة مشفرة..." autocomplete="off">
+        <input type="text" id="msg-input" placeholder="اكتب رسالة أو / للأوامر..." autocomplete="off">
+        <button type="button" class="icon-btn" id="fx-menu-btn" title="تأثيرات الإرسال السرية">✨</button>
         <button type="button" class="icon-btn" id="mic-btn" title="تسجيل ريكورد">🎤</button>
-        <button type="submit" class="send-btn" id="send-msg-btn">➤</button>
+        <button type="submit" class="send-btn" id="send-msg-btn" title="اضغط مطولاً للتأثيرات">➤</button>
       </form>
     </main>
   </div>

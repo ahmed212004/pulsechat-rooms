@@ -1240,3 +1240,199 @@ body.in-dm-mode .send-btn {
   justify-content: center;
   padding: 16px;
 }
+
+/* ==========================================
+   الميزات التفاعلية المتقدمة (View-Once, Spoiler, Cinema, Live Peek, Status, Slash)
+   ========================================== */
+#pomo-modal, #view-once-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  z-index: 9999;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.custom-status-box {
+  margin-bottom: 10px;
+}
+.status-select {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+/* أزرار التفعيل في شريط الكتابة */
+.icon-btn.active-toggle {
+  background: rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px #38bdf8;
+}
+body.view-once-active .input-bar {
+  border-top-color: #f59e0b;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.1), transparent);
+}
+
+/* رسالة المشاهدة لمرة واحدة */
+.view-once-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px dashed #f59e0b;
+  color: #fbbf24;
+  padding: 8px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.view-once-pill:hover {
+  background: rgba(245, 158, 11, 0.28);
+}
+
+/* الحبر السري (Spoiler Blur) */
+.spoiler-text {
+  filter: blur(6px);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.35s ease;
+}
+.spoiler-text.revealed {
+  filter: blur(0);
+  background: transparent;
+  user-select: text;
+}
+
+/* قائمة تأثيرات الإرسال وقائمة أوامر / */
+#send-fx-menu, #slash-menu {
+  position: fixed;
+  bottom: 66px;
+  left: 16px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#slash-menu {
+  right: 16px;
+  left: 16px;
+  max-width: 420px;
+}
+#send-fx-menu button, .slash-item {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+#send-fx-menu button:hover, .slash-item:hover {
+  background: rgba(56, 189, 248, 0.16);
+}
+.slash-item strong {
+  color: #38bdf8;
+  direction: ltr;
+}
+
+/* البث الحي للكتابة (Live Peek) */
+#live-peek-banner {
+  background: rgba(168, 85, 247, 0.14);
+  border-top: 1px solid rgba(168, 85, 247, 0.35);
+  padding: 6px 14px;
+  font-size: 12.5px;
+  color: #e9d5ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* وضع السينما لايف (Watch Party Cinema Mode) */
+.yt-controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+}
+body.cinema-mode #yt-bar {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  background: #000;
+  height: 100vh !important;
+  flex-direction: column;
+  padding: 8px;
+}
+body.cinema-mode #yt-bar iframe {
+  flex: 1;
+  height: 100% !important;
+}
+#cinema-danmaku-layer {
+  display: none;
+}
+body.cinema-mode #cinema-danmaku-layer {
+  display: block;
+  position: fixed;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 180px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 9850;
+}
+.danmaku-msg {
+  position: absolute;
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #fff;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 700;
+  animation: danmakuFly 7s linear forwards;
+}
+@keyframes danmakuFly {
+  from { transform: translateX(-100%); left: 0; }
+  to { transform: translateX(100vw); left: 0; }
+}
+
+/* احتفال الكونفيتي */
+.confetti-piece {
+  position: fixed;
+  top: -20px;
+  font-size: 22px;
+  pointer-events: none;
+  z-index: 9999;
+  animation: confettiDrop 2.6s ease-in forwards;
+}
+@keyframes confettiDrop {
+  to { transform: translateY(105vh) rotate(540deg); opacity: 0; }
+}

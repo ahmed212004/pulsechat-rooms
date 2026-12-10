@@ -27,15 +27,18 @@ let chatStarted = false;
 let isRoomAdmin = false;
 let roomSettings = { isLocked: false, copyProtection: false, ttlSeconds: 0, adminId: "" };
 
-// حالة المحادثة النشطة (null = الشات العام للغرفة | object = شات خاص مع عضو)
 let activeDMUser = null;
 let activeMessagesUnsub = null;
 let dmUnreadCounts = {};
 let roomGeneralUnread = 0;
 
-// حالة الرد أو التعديل
 let replyToData = null;
 let editingMsgId = null;
+
+// حالات الميزات الجديدة (View-Once, Live Peek, Custom Status)
+let viewOnceMode = false;
+let livePeekEnabled = false;
+let myCustomStatus = localStorage.getItem("pulse_custom_status") || "🟢 متاح";
 
 const roomDoc = () => doc(db, "rooms", currentUser.roomCode);
 const roomUsersCol = () => collection(db, "rooms", currentUser.roomCode, "users");
@@ -52,48 +55,36 @@ const getActiveMsgDoc = (mid) => activeDMUser
   : doc(db, "rooms", currentUser.roomCode, "messages", mid);
 
 // ==========================================
-// 1. الغرف الأخيرة (Recent Rooms) & رابط الدعوة
+// 1. الغرف الأخيرة & رابط الدعوة
 // ==========================================
 function saveRecentRoom(roomObj) {
   let list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
   list = list.filter(r => r.roomCode !== roomObj.roomCode);
-  list.unshift({
-    roomCode: roomObj.roomCode,
-    roomPasscode: roomObj.roomPasscode,
-    name: roomObj.name,
-    avatar: roomObj.avatar
-  });
+  list.unshift({ roomCode: roomObj.roomCode, roomPasscode: roomObj.roomPasscode, name: roomObj.name, avatar: roomObj.avatar });
   localStorage.setItem("pulse_recent_rooms", JSON.stringify(list.slice(0, 3)));
 }
 
 function renderRecentRooms() {
-  const box = $("recent-rooms-box");
-  const listEl = $("recent-rooms-list");
+  const box = $("recent-rooms-box"), listEl = $("recent-rooms-list");
   if (!box || !listEl) return;
   const list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
-  if (list.length === 0) { box.style.display = "none"; return; }
+  if (!list.length) { box.style.display = "none"; return; }
   box.style.display = "block";
   listEl.innerHTML = list.map((r, idx) => `
     <div class="recent-room-item" onclick="quickJoinRecent(${idx})">
-      <div>
-        <span class="recent-room-code">🔐 ${r.roomCode}</span>
-        <span class="recent-room-user"> (${r.name})</span>
-      </div>
+      <div><span class="recent-room-code">🔐 ${r.roomCode}</span><span class="recent-room-user"> (${r.name})</span></div>
       <span style="font-size:12px; color:var(--accent);">دخول ⬅</span>
-    </div>
-  `).join("");
+    </div>`).join("");
 }
 
 window.quickJoinRecent = (idx) => {
-  const list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
-  const item = list[idx];
+  const item = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]")[idx];
   if (!item) return;
   $("username-input").value = item.name;
   $("room-code-input").value = item.roomCode;
   $("passcode-input").value = item.roomPasscode;
   attemptLogin();
 };
-
 renderRecentRooms();
 
 const invitedRoom = new URLSearchParams(window.location.search).get("room");
@@ -158,18 +149,46 @@ if ($("save-avatar-btn")) $("save-avatar-btn").onclick = async () => {
 };
 
 // ==========================================
-// 3. إدارة الغرفة والأدمن
+// 3. إدارة الغرفة، الحالة الشخصية، والبث الحي للكتابة
 // ==========================================
-const updatePresence = (isTyping = false) => {
+const updatePresence = async (isTyping = false, liveDraftEnc = "") => {
   if (!currentUser) return;
   setDoc(roomUserDoc(currentUser.id), {
     name: currentUser.name,
     avatar: currentUser.avatar,
+    customStatus: myCustomStatus,
     lastActive: Date.now(),
     isTyping: activeDMUser ? false : isTyping,
-    dmTypingTo: activeDMUser && isTyping ? activeDMUser.id : ""
+    dmTypingTo: activeDMUser && isTyping ? activeDMUser.id : "",
+    livePeekText: liveDraftEnc,
+    livePeekTarget: activeDMUser ? activeDMUser.id : "PUBLIC"
   }, { merge: true });
 };
+
+const statusSelect = $("my-status-select");
+if (statusSelect) {
+  statusSelect.value = [...statusSelect.options].some(o => o.value === myCustomStatus) ? myCustomStatus : "🟢 متاح";
+  statusSelect.onchange = () => {
+    if (statusSelect.value === "CUSTOM") {
+      const custom = prompt("اكتب حالتك بالإيموجي (مثلاً: ☕ بشرب قهوة):", myCustomStatus);
+      if (custom && custom.trim()) {
+        myCustomStatus = custom.trim().slice(0, 28);
+        const opt = document.createElement("option");
+        opt.value = myCustomStatus;
+        opt.textContent = myCustomStatus;
+        statusSelect.insertBefore(opt, statusSelect.lastElementChild);
+        statusSelect.value = myCustomStatus;
+      } else {
+        statusSelect.value = myCustomStatus;
+        return;
+      }
+    } else {
+      myCustomStatus = statusSelect.value;
+    }
+    localStorage.setItem("pulse_custom_status", myCustomStatus);
+    updatePresence(false);
+  };
+}
 
 const copyInviteLink = () => {
   const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentUser.roomCode)}`;
@@ -181,11 +200,7 @@ if ($("copy-link-header-btn")) $("copy-link-header-btn").onclick = copyInviteLin
 async function sendSystemAlert(alertText) {
   if (!currentUser) return;
   await addDoc(collection(db, "rooms", currentUser.roomCode, "messages"), {
-    isSystem: true,
-    text: await encryptText(alertText),
-    senderId: currentUser.id,
-    senderName: currentUser.name,
-    createdAt: serverTimestamp()
+    isSystem: true, text: await encryptText(alertText), senderId: currentUser.id, senderName: currentUser.name, createdAt: serverTimestamp()
   });
 }
 
@@ -247,14 +262,7 @@ async function initUserSession(user) {
   setInterval(() => updatePresence(false), 15000);
   if (!chatStarted) {
     chatStarted = true;
-    initRoomFeatures({
-      currentUser,
-      roomFeatureDoc,
-      sendSystemAlert,
-      getNtfyTopic,
-      notifySound,
-      getActiveDMUser: () => activeDMUser
-    });
+    initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert, getNtfyTopic, notifySound, getActiveDMUser: () => activeDMUser });
     startChatListeners();
   }
 }
@@ -290,7 +298,7 @@ async function attemptLogin() {
     const uRef = doc(db, "rooms", roomCode, "users", accountId);
     const uSnap = await getDoc(uRef);
     const finalAvatar = (uSnap.exists() && !avatarChanged && uSnap.data().avatar) ? uSnap.data().avatar : selectedAvatar;
-    await setDoc(uRef, { name, avatar: finalAvatar, lastActive: Date.now(), isTyping: false, dmTypingTo: "", kicked: false }, { merge: true });
+    await setDoc(uRef, { name, avatar: finalAvatar, customStatus: myCustomStatus, lastActive: Date.now(), isTyping: false, dmTypingTo: "", livePeekText: "", kicked: false }, { merge: true });
 
     currentUser = { id: accountId, name, avatar: finalAvatar, roomCode, roomPasscode: roomPass };
     localStorage.setItem("pulse_rooms_user", JSON.stringify(currentUser));
@@ -303,13 +311,13 @@ async function attemptLogin() {
 if ($("join-btn")) $("join-btn").onclick = attemptLogin;
 if ($("passcode-input")) $("passcode-input").addEventListener("keypress", (e) => { if (e.key === "Enter") attemptLogin(); });
 if ($("logout-btn")) $("logout-btn").onclick = async () => {
-  if (currentUser) await setDoc(roomUserDoc(currentUser.id), { lastActive: 0, isTyping: false, dmTypingTo: "" }, { merge: true });
+  if (currentUser) await setDoc(roomUserDoc(currentUser.id), { lastActive: 0, isTyping: false, dmTypingTo: "", livePeekText: "" }, { merge: true });
   localStorage.removeItem("pulse_rooms_user");
   window.location.href = window.location.pathname;
 };
 
 // ==========================================
-// 4. التبديل السريع بين الشات العام والخاص (DM) + البحث اللحظي
+// 4. الشات الخاص (DM) والبحث اللحظي
 // ==========================================
 const msgContainer = $("messages-container");
 const msgInput = $("msg-input");
@@ -327,26 +335,17 @@ function resetSearch() {
 
 if ($("search-toggle-btn")) $("search-toggle-btn").onclick = () => {
   const bar = $("search-bar");
-  if (bar.style.display === "none") {
-    bar.style.display = "flex";
-    $("chat-search-input").focus();
-  } else {
-    resetSearch();
-  }
+  if (bar.style.display === "none") { bar.style.display = "flex"; $("chat-search-input").focus(); }
+  else resetSearch();
 };
 if ($("close-search-btn")) $("close-search-btn").onclick = resetSearch;
 if ($("chat-search-input")) $("chat-search-input").addEventListener("input", (e) => {
   const q = e.target.value.trim().toLowerCase();
   const items = msgContainer.querySelectorAll(".msg-wrapper");
-  if (!q) {
-    items.forEach(el => el.style.display = "");
-    $("search-count-badge").textContent = "";
-    return;
-  }
+  if (!q) { items.forEach(el => el.style.display = ""); $("search-count-badge").textContent = ""; return; }
   let matches = 0;
   items.forEach(el => {
-    const txt = (el.dataset.searchText || "").toLowerCase();
-    const ok = txt.includes(q);
+    const ok = (el.dataset.searchText || "").toLowerCase().includes(q);
     el.style.display = ok ? "" : "none";
     if (ok) matches++;
   });
@@ -374,7 +373,6 @@ window.openPrivateChat = async (targetUserId) => {
 
   sidebar.classList.remove("open");
   overlay.classList.remove("open");
-
   renderUsersSidebar();
   subscribeToActiveMessages();
 };
@@ -389,10 +387,9 @@ window.switchToPublicRoom = () => {
   document.body.classList.remove("in-dm-mode");
   if ($("header-back-public-btn")) $("header-back-public-btn").style.display = "none";
   $("header-room-title").textContent = `غرفة: ${currentUser.roomCode}`;
-  msgInput.placeholder = "اكتب رسالة مشفرة...";
+  msgInput.placeholder = "اكتب رسالة أو / للأوامر...";
   sidebar.classList.remove("open");
   overlay.classList.remove("open");
-
   renderUsersSidebar();
   subscribeToActiveMessages();
 };
@@ -400,7 +397,7 @@ window.switchToPublicRoom = () => {
 if ($("header-back-public-btn")) $("header-back-public-btn").onclick = window.switchToPublicRoom;
 
 // ==========================================
-// 5. التمرير السريع، العداد، وتثبيت الرسائل
+// 5. التمرير السريع، التثبيت، والمشاهدة لمرة واحدة (View-Once)
 // ==========================================
 const isNearBottom = () => !msgContainer || (msgContainer.scrollHeight - msgContainer.scrollTop - msgContainer.clientHeight < 130);
 
@@ -415,31 +412,99 @@ function updateUnreadUI() {
   if (unreadCount > 0 && scrollBottomBtn) scrollBottomBtn.style.display = "flex";
 }
 
-function clearUnread() {
-  if (unreadCount > 0) {
-    unreadCount = 0;
-    updateUnreadUI();
-  }
-}
+function clearUnread() { if (unreadCount > 0) { unreadCount = 0; updateUnreadUI(); } }
 
 if (msgContainer) {
   msgContainer.addEventListener("scroll", () => {
-    if (isNearBottom()) {
-      if (scrollBottomBtn) scrollBottomBtn.style.display = "none";
-      clearUnread();
-    } else if (scrollBottomBtn) {
-      scrollBottomBtn.style.display = "flex";
-    }
+    if (isNearBottom()) { if (scrollBottomBtn) scrollBottomBtn.style.display = "none"; clearUnread(); }
+    else if (scrollBottomBtn) scrollBottomBtn.style.display = "flex";
   });
 }
-
-if (scrollBottomBtn) {
-  scrollBottomBtn.onclick = () => {
-    msgContainer.scrollTop = msgContainer.scrollHeight;
-    clearUnread();
-  };
-}
+if (scrollBottomBtn) scrollBottomBtn.onclick = () => { msgContainer.scrollTop = msgContainer.scrollHeight; clearUnread(); };
 window.addEventListener("focus", () => { if (isNearBottom()) clearUnread(); });
+
+// المشاهدة لمرة واحدة (View-Once)
+if ($("view-once-btn")) $("view-once-btn").onclick = () => {
+  viewOnceMode = !viewOnceMode;
+  $("view-once-btn").classList.toggle("active-toggle", viewOnceMode);
+  document.body.classList.toggle("view-once-active", viewOnceMode);
+  msgInput.placeholder = viewOnceMode ? "🔥 وضع المشاهدة لمرة واحدة مفعل..." : "اكتب رسالة أو / للأوامر...";
+};
+
+if ($("live-peek-btn")) $("live-peek-btn").onclick = () => {
+  livePeekEnabled = !livePeekEnabled;
+  $("live-peek-btn").classList.toggle("active-toggle", livePeekEnabled);
+  if (!livePeekEnabled) updatePresence(false, "");
+};
+
+let activeViewOnceMsgId = null;
+window.openViewOnceMessage = async (msgId) => {
+  const m = messagesCache[msgId];
+  if (!m) return;
+  if (m.senderId === currentUser.id) return alert("🔒 هذه الرسالة للمشاهدة لمرة واحدة من قِبل الطرف الآخر فقط.");
+  const activeKey = activeDMUser ? activeDMUser.key : null;
+  const plain = await decryptText(m.text, activeKey);
+  const contentEl = $("view-once-content");
+  contentEl.innerHTML = "";
+  if (m.image) {
+    contentEl.innerHTML = `<img src="${m.image}" style="max-width:100%; border-radius:12px;">`;
+  } else {
+    contentEl.textContent = plain;
+  }
+  activeViewOnceMsgId = msgId;
+  $("view-once-modal").style.display = "flex";
+};
+
+if ($("close-view-once-btn")) $("close-view-once-btn").onclick = async () => {
+  $("view-once-modal").style.display = "none";
+  $("view-once-content").innerHTML = "";
+  if (activeViewOnceMsgId) {
+    const targetId = activeViewOnceMsgId;
+    activeViewOnceMsgId = null;
+    await deleteDoc(getActiveMsgDoc(targetId)).catch(() => {});
+  }
+};
+
+// فتح رسالة مقفولة بكلمة سر إضافية (/secret)
+window.unlockSecretNote = async (btnEl, cipherB64) => {
+  const pass = prompt("🔐 أدخل كلمة السر الإضافية لفتح هذه الرسالة:");
+  if (!pass) return;
+  try {
+    const key = await getDmEncryptionKey(currentUser.roomCode, pass, "SECRET", "NOTE");
+    const plain = await decryptText(cipherB64, key);
+    if (plain.startsWith("🔒")) return alert("❌ كلمة السر الإضافية خاطئة!");
+    btnEl.outerHTML = `<div class="msg-text" style="color:#fde047;">🔓 ${plain}</div>`;
+  } catch {
+    alert("❌ كلمة السر الإضافية خاطئة!");
+  }
+};
+
+// احتفال الكونفيتي
+function triggerConfettiRain() {
+  const emojis = ["🎉", "✨", "🔥", "❤️", "🎊", "🚀"];
+  for (let i = 0; i < 24; i++) {
+    const el = document.createElement("div");
+    el.className = "confetti-piece";
+    el.textContent = emojis[i % emojis.length];
+    el.style.left = Math.random() * 95 + "vw";
+    el.style.animationDelay = (Math.random() * 0.6) + "s";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3300);
+  }
+}
+
+// رسائل طائرة في وضع السينما لايف
+function spawnDanmaku(senderName, text) {
+  if (!document.body.classList.contains("cinema-mode")) return;
+  const layer = $("cinema-danmaku-layer");
+  if (!layer) return;
+  const item = document.createElement("div");
+  item.className = "danmaku-msg";
+  item.style.top = (10 + Math.random() * 120) + "px";
+  item.textContent = `${senderName}: ${text}`;
+  layer.appendChild(item);
+  setTimeout(() => item.remove(), 7200);
+}
 
 let pinnedMsgId = null;
 window.pinMessage = async (msgId) => {
@@ -451,29 +516,18 @@ window.pinMessage = async (msgId) => {
   const encPreview = await encryptText(`${m.senderName}: ${preview}`);
   await setDoc(roomFeatureDoc("pinned_msg"), { msgId, preview: encPreview, by: currentUser.name });
 };
-
-if ($("unpin-btn")) {
-  $("unpin-btn").onclick = async (e) => {
-    e.stopPropagation();
-    await setDoc(roomFeatureDoc("pinned_msg"), { msgId: null });
-  };
-}
-
-if ($("pinned-banner")) {
-  $("pinned-banner").onclick = () => {
-    if (!pinnedMsgId) return;
-    const targetEl = $(`msg_${pinnedMsgId}`);
-    if (targetEl) {
-      targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-      targetEl.classList.remove("msg-highlight");
-      void targetEl.offsetWidth;
-      targetEl.classList.add("msg-highlight");
-    }
-  };
-}
+if ($("unpin-btn")) $("unpin-btn").onclick = async (e) => { e.stopPropagation(); await setDoc(roomFeatureDoc("pinned_msg"), { msgId: null }); };
+if ($("pinned-banner")) $("pinned-banner").onclick = () => {
+  if (!pinnedMsgId) return;
+  const targetEl = $(`msg_${pinnedMsgId}`);
+  if (targetEl) {
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetEl.classList.remove("msg-highlight"); void targetEl.offsetWidth; targetEl.classList.add("msg-highlight");
+  }
+};
 
 // ==========================================
-// 6. إرسال وتعديل الرسائل، الملفات، التصويت، والواجهة
+// 6. الإرسال، التأثيرات السرية، وأوامر البوت (/)
 // ==========================================
 const sidebar = $("sidebar"), overlay = $("sidebar-overlay");
 if ($("open-sidebar")) $("open-sidebar").onclick = () => { sidebar.classList.add("open"); overlay.classList.add("open"); };
@@ -490,8 +544,7 @@ function cancelComposerMode() {
 }
 
 window.setReply = (name, text) => {
-  editingMsgId = null;
-  $("send-msg-btn").textContent = "➤";
+  editingMsgId = null; $("send-msg-btn").textContent = "➤";
   replyToData = { name, text: text || "مرفق" };
   $("reply-to-name").textContent = `الرد على ${replyToData.name}`;
   $("reply-to-text").textContent = replyToData.text;
@@ -502,24 +555,17 @@ window.setReply = (name, text) => {
 window.startEditMsg = async (msgId) => {
   const m = messagesCache[msgId];
   if (!m || m.senderId !== currentUser.id) return;
-  const activeKey = activeDMUser ? activeDMUser.key : null;
-  const plain = await decryptText(m.text, activeKey);
+  const plain = await decryptText(m.text, activeDMUser ? activeDMUser.key : null);
   if (!plain) return;
-
-  replyToData = null;
-  editingMsgId = msgId;
+  replyToData = null; editingMsgId = msgId;
   $("reply-to-name").textContent = "✏️ تعديل الرسالة";
   $("reply-to-text").textContent = plain;
   $("reply-preview").style.display = "flex";
   $("send-msg-btn").textContent = "✓";
-  msgInput.value = plain;
-  msgInput.focus();
+  msgInput.value = plain; msgInput.focus();
 };
 
-if ($("cancel-reply")) $("cancel-reply").onclick = () => {
-  if (editingMsgId) msgInput.value = "";
-  cancelComposerMode();
-};
+if ($("cancel-reply")) $("cancel-reply").onclick = () => { if (editingMsgId) msgInput.value = ""; cancelComposerMode(); };
 
 let activeReactMsgId = null;
 const reactPopup = $("react-popup");
@@ -528,7 +574,42 @@ window.openReactMenu = (e, msgId) => {
   reactPopup.style.top = Math.max(10, e.clientY - 45) + "px";
   reactPopup.style.left = Math.min(window.innerWidth - 220, Math.max(10, e.clientX - 100)) + "px";
 };
-document.addEventListener("click", () => { if (reactPopup) reactPopup.style.display = "none"; });
+
+// قائمة تأثيرات الإرسال السرية (Spoiler / Confetti / Silent)
+const fxMenu = $("send-fx-menu");
+if ($("fx-menu-btn") && fxMenu) {
+  $("fx-menu-btn").onclick = (e) => {
+    e.stopPropagation();
+    fxMenu.style.display = fxMenu.style.display === "flex" ? "none" : "flex";
+  };
+  fxMenu.querySelectorAll("button").forEach(btn => {
+    btn.onclick = async () => {
+      const fx = btn.dataset.fx;
+      fxMenu.style.display = "none";
+      const text = msgInput.value.trim();
+      if (!text) return alert("⚠️ اكتب الرسالة أولاً ثم اختر التأثير!");
+      msgInput.value = "";
+      await sendMessage(text, null, null, null, fx);
+    };
+  });
+}
+
+// قائمة أوامر البوت (/)
+const slashMenu = $("slash-menu");
+slashMenu?.querySelectorAll(".slash-item").forEach(item => {
+  item.onclick = () => {
+    msgInput.value = item.dataset.cmd;
+    slashMenu.style.display = "none";
+    msgInput.focus();
+  };
+});
+
+document.addEventListener("click", () => {
+  if (reactPopup) reactPopup.style.display = "none";
+  if (fxMenu) fxMenu.style.display = "none";
+  if (slashMenu) slashMenu.style.display = "none";
+});
+
 reactPopup?.querySelectorAll("span").forEach(sp => {
   sp.onclick = () => { if (activeReactMsgId && currentUser) updateDoc(getActiveMsgDoc(activeReactMsgId), { [`reactions.${currentUser.id}`]: sp.textContent }); };
 });
@@ -536,10 +617,7 @@ reactPopup?.querySelectorAll("span").forEach(sp => {
 window.deleteMsg = (msgId) => { if (confirm("مسح الرسالة؟")) deleteDoc(getActiveMsgDoc(msgId)); };
 window.voteInPoll = (msgId, idx) => { if (currentUser) updateDoc(getActiveMsgDoc(msgId), { [`poll.votes.${currentUser.id}`]: idx }); };
 
-if ($("poll-btn")) $("poll-btn").onclick = () => {
-  ["poll-question-input", "poll-opt-1", "poll-opt-2", "poll-opt-3", "poll-opt-4"].forEach(id => $(id).value = "");
-  $("poll-modal").style.display = "flex";
-};
+if ($("poll-btn")) $("poll-btn").onclick = () => { ["poll-question-input", "poll-opt-1", "poll-opt-2", "poll-opt-3", "poll-opt-4"].forEach(id => $(id).value = ""); $("poll-modal").style.display = "flex"; };
 if ($("close-poll-btn")) $("close-poll-btn").onclick = () => $("poll-modal").style.display = "none";
 if ($("send-poll-btn")) $("send-poll-btn").onclick = async () => {
   const q = $("poll-question-input").value.trim();
@@ -572,22 +650,16 @@ if ($("img-input")) $("img-input").onchange = (e) => {
     };
     img.src = ev.target.result;
   };
-  reader.readAsDataURL(file);
-  e.target.value = "";
+  reader.readAsDataURL(file); e.target.value = "";
 };
 
 if ($("file-btn")) $("file-btn").onclick = () => $("file-input").click();
 if ($("file-input")) $("file-input").onchange = (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
+  const file = e.target.files[0]; if (!file) return;
   if (file.size > 700 * 1024) { alert("⚠️ الحد الأقصى لحجم الملف هو 700 كيلوبايت."); e.target.value = ""; return; }
   const reader = new FileReader();
-  reader.onload = () => {
-    const sizeKB = Math.max(1, Math.round(file.size / 1024)) + " KB";
-    sendMessage("", null, null, { name: file.name, size: sizeKB, dataUrl: reader.result });
-  };
-  reader.readAsDataURL(file);
-  e.target.value = "";
+  reader.onload = () => sendMessage("", null, null, { name: file.name, size: Math.max(1, Math.round(file.size / 1024)) + " KB", dataUrl: reader.result });
+  reader.readAsDataURL(file); e.target.value = "";
 };
 
 let mediaRecorder = null, audioChunks = [];
@@ -610,29 +682,89 @@ if ($("mic-btn")) $("mic-btn").onclick = async () => {
 if ($("emoji-btn")) $("emoji-btn").onclick = () => $("emoji-picker").style.display = $("emoji-picker").style.display === "grid" ? "none" : "grid";
 $("emoji-picker")?.querySelectorAll("span").forEach(sp => { sp.onclick = () => { msgInput.value += sp.textContent; $("emoji-picker").style.display = "none"; msgInput.focus(); }; });
 
-async function sendMessage(text, image = null, audio = null, file = null) {
+async function processSlashCommand(rawText) {
+  const lower = rawText.toLowerCase();
+  if (lower === "/flip") {
+    const res = Math.random() < 0.5 ? "👑 ملك (Heads)" : "🪙 كتابة (Tails)";
+    return { isBot: true, text: `🪙 [${currentUser.name}] رمى العملة والنتيجة: ${res}` };
+  }
+  if (lower === "/dice") {
+    const num = Math.floor(Math.random() * 6) + 1;
+    return { isBot: true, text: `🎲 [${currentUser.name}] رمى النرد وظهر رقم: ${num}` };
+  }
+  if (lower === "/roulette") {
+    const now = Date.now();
+    const activeNames = Object.values(roomUsersMap).filter(u => (now - (u.lastActive || 0)) < 35000 && !u.kicked).map(u => u.name);
+    const chosen = activeNames[Math.floor(Math.random() * activeNames.length)] || currentUser.name;
+    return { isBot: true, text: `🎯 الروليت العشوائي اختار: (${chosen})` };
+  }
+  if (lower.startsWith("/secret ")) {
+    const parts = rawText.slice(8).trim().split(" ");
+    const secretPass = parts[0];
+    const secretBody = parts.slice(1).join(" ");
+    if (!secretPass || !secretBody) {
+      alert("⚠️ الصيغة الصحيحة: /secret كلمة_السر رسالتك_السرية");
+      return { abort: true };
+    }
+    const extraKey = await getDmEncryptionKey(currentUser.roomCode, secretPass, "SECRET", "NOTE");
+    const doubleCipher = await encryptText(secretBody, extraKey);
+    return { secretNoteCipher: doubleCipher, text: "🔐 رسالة محمية بكلمة سر إضافية" };
+  }
+  return null;
+}
+
+async function sendMessage(text, image = null, audio = null, file = null, fxType = null) {
   if (!currentUser) return;
   const activeKey = activeDMUser ? activeDMUser.key : null;
 
-  // حفظ التعديل على رسالة قائمة
   if (editingMsgId && text) {
     const targetId = editingMsgId;
     cancelComposerMode();
-    updatePresence(false);
+    updatePresence(false, "");
     const encNewText = await encryptText(text, activeKey);
     await updateDoc(getActiveMsgDoc(targetId), { text: encNewText, edited: true });
     return;
   }
 
-  const encryptedText = text ? await encryptText(text, activeKey) : "";
+  let cmdResult = null;
+  if (text && text.startsWith("/")) {
+    cmdResult = await processSlashCommand(text);
+    if (cmdResult?.abort) return;
+  }
+
+  const finalText = cmdResult?.text || text;
+  const isViewOnce = viewOnceMode && (finalText || image) && !cmdResult;
+  if (viewOnceMode) {
+    viewOnceMode = false;
+    $("view-once-btn")?.classList.remove("active-toggle");
+    document.body.classList.remove("view-once-active");
+    msgInput.placeholder = activeDMUser ? `رسالة خاصة مشفرة لـ ${activeDMUser.name}...` : "اكتب رسالة أو / للأوامر...";
+  }
+
+  const encryptedText = finalText ? await encryptText(finalText, activeKey) : "";
   const encryptedReply = replyToData ? { name: replyToData.name, text: await encryptText(replyToData.text, activeKey) } : null;
   cancelComposerMode();
-  updatePresence(false);
+  updatePresence(false, "");
+
+  if (fxType === "confetti") triggerConfettiRain();
 
   await addDoc(getActiveMsgsCol(), {
-    text: encryptedText, image, audio, file, replyTo: encryptedReply, reactions: {}, seenBy: {},
+    text: encryptedText,
+    image,
+    audio,
+    file,
+    replyTo: encryptedReply,
+    reactions: {},
+    seenBy: {},
+    isViewOnce: !!isViewOnce,
+    fx: fxType || null,
+    secretNoteCipher: cmdResult?.secretNoteCipher || null,
+    isBotResult: !!cmdResult?.isBot,
     expiresAt: roomSettings.ttlSeconds > 0 ? Date.now() + (roomSettings.ttlSeconds * 1000) : null,
-    senderId: currentUser.id, senderName: currentUser.name, senderAvatar: currentUser.avatar, createdAt: serverTimestamp()
+    senderId: currentUser.id,
+    senderName: currentUser.name,
+    senderAvatar: currentUser.avatar,
+    createdAt: serverTimestamp()
   });
 
   if (activeDMUser) {
@@ -647,6 +779,7 @@ async function handleFormSubmit(e) {
   const text = msgInput.value.trim();
   if (!text) return;
   msgInput.value = "";
+  if (slashMenu) slashMenu.style.display = "none";
   msgInput.focus();
   await sendMessage(text);
 }
@@ -654,10 +787,17 @@ if ($("send-msg-btn")) { $("send-msg-btn").addEventListener("pointerdown", e => 
 if ($("chat-form")) $("chat-form").addEventListener("submit", handleFormSubmit);
 
 let typingTimeout;
-msgInput?.addEventListener("input", () => {
-  updatePresence(true);
+msgInput?.addEventListener("input", async () => {
+  const val = msgInput.value;
+  if (slashMenu) slashMenu.style.display = val.startsWith("/") && !val.includes(" ") ? "flex" : "none";
+
+  let liveEnc = "";
+  if (livePeekEnabled && val.trim() && !val.startsWith("/")) {
+    liveEnc = await encryptText(val.slice(0, 80), activeDMUser ? activeDMUser.key : null);
+  }
+  updatePresence(true, liveEnc);
   clearTimeout(typingTimeout);
-  typingTimeout = setTimeout(() => updatePresence(false), 3000);
+  typingTimeout = setTimeout(() => updatePresence(false, ""), 3000);
 });
 
 // ==========================================
@@ -666,7 +806,7 @@ msgInput?.addEventListener("input", () => {
 async function buildMessageElement(id, m, activeKey = null) {
   const plainText = await decryptText(m.text, activeKey);
 
-  if (m.isSystem) {
+  if (m.isSystem || m.isBotResult) {
     const sysDiv = document.createElement("div");
     sysDiv.id = `msg_${id}`;
     sysDiv.className = "system-alert-msg";
@@ -688,59 +828,69 @@ async function buildMessageElement(id, m, activeKey = null) {
   (m.reactions ? Object.values(m.reactions) : []).forEach(r => reactCounts[r] = (reactCounts[r] || 0) + 1);
   const reactHTML = Object.entries(reactCounts).map(([em, cnt]) => `<span class="react-badge">${em} ${cnt > 1 ? cnt : ""}</span>`).join("");
 
-  let pollHTML = "";
-  if (m.poll && Array.isArray(m.poll.options)) {
-    const decQuestion = await decryptText(m.poll.question, activeKey);
-    const decOptions = await Promise.all(m.poll.options.map(o => decryptText(o, activeKey)));
-    const votesMap = m.poll.votes || {};
-    const totalVotes = Object.keys(votesMap).length;
-    const myVote = votesMap[currentUser.id];
-    const optsMarkup = decOptions.map((optText, idx) => {
-      const count = Object.values(votesMap).filter(v => v === idx).length;
-      const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
-      const isVoted = myVote === idx;
-      return `<div class="poll-option ${isVoted ? "voted" : ""}" onclick="voteInPoll('${id}', ${idx})"><div class="poll-fill" style="width:${pct}%"></div><div class="poll-row"><span>${isVoted ? "✅ " : ""}${optText}</span><strong>${pct}% (${count})</strong></div></div>`;
-    }).join("");
-    pollHTML = `<div class="poll-box"><div class="poll-title">📊 ${decQuestion}</div>${optsMarkup}<div class="poll-footer">إجمالي الأصوات: ${totalVotes}</div></div>`;
+  let bodyHTML = "";
+  if (m.isViewOnce) {
+    bodyHTML = `<div class="view-once-pill" onclick="openViewOnceMessage('${id}')">🔥 ${m.image ? "صورة" : "رسالة"} للعرض لمرة واحدة 👁️</div>`;
+  } else if (m.secretNoteCipher) {
+    bodyHTML = `<div class="view-once-pill" style="border-color:#38bdf8; color:#38bdf8;" onclick="unlockSecretNote(this, '${m.secretNoteCipher}')">🔐 رسالة مقفولة بكلمة سر (اضغط للفتح)</div>`;
+  } else {
+    let pollHTML = "";
+    if (m.poll && Array.isArray(m.poll.options)) {
+      const decQuestion = await decryptText(m.poll.question, activeKey);
+      const decOptions = await Promise.all(m.poll.options.map(o => decryptText(o, activeKey)));
+      const votesMap = m.poll.votes || {};
+      const totalVotes = Object.keys(votesMap).length;
+      const myVote = votesMap[currentUser.id];
+      const optsMarkup = decOptions.map((optText, idx) => {
+        const count = Object.values(votesMap).filter(v => v === idx).length;
+        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+        const isVoted = myVote === idx;
+        return `<div class="poll-option ${isVoted ? "voted" : ""}" onclick="voteInPoll('${id}', ${idx})"><div class="poll-fill" style="width:${pct}%"></div><div class="poll-row"><span>${isVoted ? "✅ " : ""}${optText}</span><strong>${pct}% (${count})</strong></div></div>`;
+      }).join("");
+      pollHTML = `<div class="poll-box"><div class="poll-title">📊 ${decQuestion}</div>${optsMarkup}<div class="poll-footer">إجمالي الأصوات: ${totalVotes}</div></div>`;
+    }
+
+    let fileHTML = "";
+    if (m.file && m.file.dataUrl) {
+      fileHTML = `<a href="${m.file.dataUrl}" download="${m.file.name}" class="file-attachment"><span class="file-icon">📄</span><div class="file-details"><span class="file-name">${m.file.name}</span><span class="file-size">${m.file.size || ""} • تنزيل ⬇</span></div></a>`;
+    }
+
+    const textMarkup = plainText
+      ? (m.fx === "spoiler"
+          ? `<div class="msg-text spoiler-text" onclick="this.classList.toggle('revealed')" title="اضغط لإظهار الحبر السري">${plainText}</div>`
+          : `<div class="msg-text">${plainText}</div>`)
+      : "";
+
+    bodyHTML = `
+      ${pollHTML ? pollHTML : textMarkup}
+      ${m.image ? `<img src="${m.image}" class="msg-img" loading="lazy" onclick="window.open(this.src)">` : ""}
+      ${fileHTML}
+      ${m.audio ? `<audio controls src="${m.audio}" class="msg-audio"></audio>` : ""}
+    `;
   }
 
-  let fileHTML = "";
-  if (m.file && m.file.dataUrl) {
-    fileHTML = `
-      <a href="${m.file.dataUrl}" download="${m.file.name}" class="file-attachment" title="اضغط لتنزيل الملف">
-        <span class="file-icon">📄</span>
-        <div class="file-details">
-          <span class="file-name">${m.file.name}</span>
-          <span class="file-size">${m.file.size || ""} • تنزيل ⬇</span>
-        </div>
-      </a>`;
-  }
-
-  const safeText = (plainText || (m.file ? m.file.name : "")).replace(/'/g, "\\'").replace(/"/g, "&quot;");
+  const safeText = (m.isViewOnce ? "رسالة لمرة واحدة" : (plainText || m.file?.name || "")).replace(/'/g, "\\'").replace(/"/g, "&quot;");
   const safeName = (m.senderName || "").replace(/'/g, "\\'");
 
   const wrapper = document.createElement("div");
   wrapper.id = `msg_${id}`;
   wrapper.className = `msg-wrapper ${isMe ? "me" : "other"}`;
-  wrapper.dataset.searchText = `${m.senderName || ""} ${plainText || ""} ${m.file?.name || ""}`;
+  wrapper.dataset.searchText = m.isViewOnce ? "" : `${m.senderName || ""} ${plainText || ""} ${m.file?.name || ""}`;
   wrapper.innerHTML = `
     <div class="chat-msg-avatar">${renderAvatar(senderAvatar)}</div>
     <div class="msg-row">
       <div class="msg-bubble">
         ${!isMe ? `<div class="msg-sender">${m.senderName}</div>` : ""}
         ${m.replyTo ? `<div class="quoted-msg"><strong>${m.replyTo.name}</strong>${plainReplyText}</div>` : ""}
-        ${pollHTML ? pollHTML : (plainText ? `<div class="msg-text">${plainText}</div>` : "")}
-        ${m.image ? `<img src="${m.image}" class="msg-img" loading="lazy" onclick="window.open(this.src)">` : ""}
-        ${fileHTML}
-        ${m.audio ? `<audio controls src="${m.audio}" class="msg-audio"></audio>` : ""}
+        ${bodyHTML}
         ${reactHTML ? `<div class="reactions-bar">${reactHTML}</div>` : ""}
-        <div class="msg-meta">${editedHTML}${ttlTagHTML}<span>${time}</span>${ticksHTML}</div>
+        <div class="msg-meta">${m.fx === "silent" ? "🔕 " : ""}${editedHTML}${ttlTagHTML}<span>${time}</span>${ticksHTML}</div>
       </div>
       <div class="msg-actions">
         <button type="button" class="act-btn" onclick="openReactMenu(event, '${id}')" title="رياكت">+😊</button>
         <button type="button" class="act-btn" onclick="setReply('${safeName}', '${safeText}')" title="رد">↩ رد</button>
-        ${(isMe && plainText && !m.poll) ? `<button type="button" class="act-btn" onclick="startEditMsg('${id}')" title="تعديل">✏️</button>` : ""}
-        ${!activeDMUser ? `<button type="button" class="act-btn" onclick="pinMessage('${id}')" title="تثبيت في الأعلى">📌</button>` : ""}
+        ${(isMe && plainText && !m.poll && !m.isViewOnce && !m.secretNoteCipher) ? `<button type="button" class="act-btn" onclick="startEditMsg('${id}')" title="تعديل">✏️</button>` : ""}
+        ${(!activeDMUser && !m.isViewOnce) ? `<button type="button" class="act-btn" onclick="pinMessage('${id}')" title="تثبيت">📌</button>` : ""}
         ${(isMe || isRoomAdmin) ? `<button type="button" class="act-btn" onclick="deleteMsg('${id}')" title="حذف">🗑️</button>` : ""}
       </div>
     </div>`;
@@ -748,11 +898,7 @@ async function buildMessageElement(id, m, activeKey = null) {
 }
 
 function subscribeToActiveMessages() {
-  if (activeMessagesUnsub) {
-    activeMessagesUnsub();
-    activeMessagesUnsub = null;
-  }
-
+  if (activeMessagesUnsub) { activeMessagesUnsub(); activeMessagesUnsub = null; }
   msgContainer.innerHTML = "";
   messagesCache = {};
   unreadCount = 0;
@@ -791,11 +937,11 @@ function subscribeToActiveMessages() {
         } else {
           msgContainer.appendChild(newEl);
           if (initialDone && m.senderId !== currentUser.id && !m.isSystem) {
-            notifySound.play().catch(() => {});
-            if (!wasAtBottom || document.hidden) {
-              unreadCount++;
-              updateUnreadUI();
-            }
+            if (m.fx === "confetti") triggerConfettiRain();
+            if (m.fx !== "silent") notifySound.play().catch(() => {});
+            const plainForCinema = await decryptText(m.text, activeKey);
+            if (plainForCinema) spawnDanmaku(m.senderName, plainForCinema);
+            if (!wasAtBottom || document.hidden) { unreadCount++; updateUnreadUI(); }
           }
         }
       } else if (change.type === "modified" && existingEl) {
@@ -807,20 +953,18 @@ function subscribeToActiveMessages() {
       }
     }
 
-    if (!initialDone || wasAtBottom) {
-      msgContainer.scrollTop = msgContainer.scrollHeight;
-      clearUnread();
-    }
+    if (!initialDone || wasAtBottom) { msgContainer.scrollTop = msgContainer.scrollHeight; clearUnread(); }
     initialDone = true;
   });
 }
 
-function renderUsersSidebar() {
+async function renderUsersSidebar() {
   const list = $("online-users-list");
   if (!list) return;
   const now = Date.now();
   let activeCount = 0;
   let typingUsers = [];
+  let livePeekLine = "";
 
   let html = `
     <button type="button" class="dm-switch-btn ${!activeDMUser ? "active" : ""}" onclick="switchToPublicRoom()">
@@ -829,14 +973,26 @@ function renderUsersSidebar() {
     </button>
   `;
 
-  Object.entries(roomUsersMap).forEach(([uid, u]) => {
+  for (const [uid, u] of Object.entries(roomUsersMap)) {
     if ((now - (u.lastActive || 0)) < 35000 && !u.kicked) {
       activeCount++;
-      if (!activeDMUser && u.isTyping && uid !== currentUser.id) typingUsers.push(u.name);
-
       const isMe = uid === currentUser.id;
+      if (!activeDMUser && u.isTyping && !isMe) typingUsers.push(u.name);
+
+      // فحص البث الحي للكتابة (Live Peek)
+      if (!isMe && u.livePeekText) {
+        if (!activeDMUser && u.livePeekTarget === "PUBLIC") {
+          const decLive = await decryptText(u.livePeekText);
+          if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب الآن: ${decLive}`;
+        } else if (activeDMUser && uid === activeDMUser.id && u.livePeekTarget === currentUser.id) {
+          const decLive = await decryptText(u.livePeekText, activeDMUser.key);
+          if (decLive && !decLive.startsWith("🔒")) livePeekLine = `👁️ ${u.name} يكتب لك: ${decLive}`;
+        }
+      }
+
       const isSelectedDM = activeDMUser?.id === uid;
       const unreadDM = dmUnreadCounts[uid] || 0;
+      const statusLabel = u.isTyping ? "✍️ يكتب..." : (u.customStatus || (isMe ? "أنت" : "متصل"));
       const kickHTML = (isRoomAdmin && !isMe) ? `<button type="button" class="kick-btn" onclick="event.stopPropagation(); kickMember('${uid}', '${u.name}')">طرد</button>` : "";
       const dmActionHTML = !isMe ? `<button type="button" class="dm-btn-mini" onclick="event.stopPropagation(); openPrivateChat('${uid}')">💬 خاص</button>` : "";
 
@@ -845,17 +1001,20 @@ function renderUsersSidebar() {
           <div class="avatar">${renderAvatar(u.avatar)}<div class="online-dot"></div></div>
           <div style="flex:1; min-width:0;">
             <div class="chat-name">${u.name} ${uid === roomSettings.adminId ? "👑" : ""} ${unreadDM > 0 ? `<span class="dm-unread-pill">${unreadDM}</span>` : ""}</div>
-            <div class="chat-status">${u.isTyping ? "✍️ يكتب..." : (isMe ? "أنت" : "اضغط للشات الخاص")}</div>
+            <div class="chat-status">${statusLabel}</div>
           </div>
-          <div style="display:flex; gap:4px; align-items:center;">
-            ${dmActionHTML}
-            ${kickHTML}
-          </div>
+          <div style="display:flex; gap:4px; align-items:center;">${dmActionHTML}${kickHTML}</div>
         </div>`;
     }
-  });
+  }
 
   list.innerHTML = html;
+
+  const peekBanner = $("live-peek-banner");
+  if (peekBanner) {
+    peekBanner.style.display = livePeekLine ? "block" : "none";
+    peekBanner.textContent = livePeekLine;
+  }
 
   const totalPendingDMs = Object.values(dmUnreadCounts).reduce((a, b) => a + b, 0);
   $("mob-online-badge").textContent = totalPendingDMs > 0 ? `${activeCount} (${totalPendingDMs}💬)` : activeCount;
@@ -896,8 +1055,7 @@ function startChatListeners() {
   });
 
   onSnapshot(roomFeatureDoc("pinned_msg"), async (d) => {
-    const banner = $("pinned-banner");
-    const contentEl = $("pinned-content");
+    const banner = $("pinned-banner"), contentEl = $("pinned-content");
     if (!banner || !contentEl || activeDMUser) return;
     if (d.exists() && d.data().msgId) {
       pinnedMsgId = d.data().msgId;
@@ -915,17 +1073,11 @@ function startChatListeners() {
     snap.forEach(d => {
       const u = d.data();
       if (d.id === currentUser.id) {
-        if (u.kicked) {
-          alert("🚫 تم استبعادك من الغرفة.");
-          localStorage.removeItem("pulse_rooms_user");
-          window.location.href = window.location.pathname;
-          return;
-        }
+        if (u.kicked) { alert("🚫 تم استبعادك من الغرفة."); localStorage.removeItem("pulse_rooms_user"); window.location.href = window.location.pathname; return; }
         if (u.dmPing) {
           Object.entries(u.dmPing).forEach(([senderId, pingTs]) => {
-            if (!lastProcessedDmPings[senderId]) {
-              lastProcessedDmPings[senderId] = pingTs;
-            } else if (pingTs > lastProcessedDmPings[senderId]) {
+            if (!lastProcessedDmPings[senderId]) lastProcessedDmPings[senderId] = pingTs;
+            else if (pingTs > lastProcessedDmPings[senderId]) {
               lastProcessedDmPings[senderId] = pingTs;
               if (activeDMUser?.id !== senderId) {
                 dmUnreadCounts[senderId] = (dmUnreadCounts[senderId] || 0) + 1;
@@ -946,25 +1098,20 @@ function startChatListeners() {
 }
 
 // ==========================================
-// 8. تفعيل PWA وزرار تثبيت التطبيق (أندرويد / كمبيوتر / آيفون)
+// 8. تفعيل PWA وزرار تثبيت التطبيق
 // ==========================================
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./firebase-messaging-sw.js").catch(() => {});
-}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./firebase-messaging-sw.js").catch(() => {});
 
 let deferredInstallPrompt = null;
-const headerInstallBtn = $("install-app-btn");
-const loginInstallBtn = $("login-install-btn");
+const headerInstallBtn = $("install-app-btn"), loginInstallBtn = $("login-install-btn");
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
 
-// إظهار الزر على آيفون إذا لم يكن التطبيق مثبتاً بالفعل
 if (isIOS && !isStandalone) {
   if (headerInstallBtn) headerInstallBtn.style.display = "inline-flex";
   if (loginInstallBtn) loginInstallBtn.style.display = "block";
 }
 
-// التقاط حدث التثبيت الرسمي في Chrome / Edge / Android
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
@@ -982,13 +1129,12 @@ async function triggerAppInstall() {
       if (loginInstallBtn) loginInstallBtn.style.display = "none";
     }
   } else if (isIOS) {
-    alert("📲 لتثبيت التطبيق على آيفون/آيباد:\n1. اضغط على أيقونة المشاركة (⍗) في أسفل المتصفح.\n2. اختر 'إضافة إلى الصفحة الرئيسية' (Add to Home Screen).");
+    alert("📲 لتثبيت التطبيق على آيفون/آيباد:\n1. اضغط على أيقونة المشاركة (⍗) في أسفل المتصفح.\n2. اختر 'إضافة إلى الصفحة الرئيسية'.");
   }
 }
 
 if (headerInstallBtn) headerInstallBtn.onclick = triggerAppInstall;
 if (loginInstallBtn) loginInstallBtn.onclick = triggerAppInstall;
-
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   if (headerInstallBtn) headerInstallBtn.style.display = "none";

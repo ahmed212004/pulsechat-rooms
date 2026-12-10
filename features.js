@@ -1,4 +1,4 @@
-// features.js - السبورة، الألعاب، المناسبات، بومودورو، والمكالمات
+// features.js - السبورة، الألعاب، المناسبات، بومودورو، السينما لايف، والمكالمات
 import { collection, addDoc, setDoc, getDocs, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +77,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     renderEventsList(d.exists() && Array.isArray(d.data().events) ? d.data().events : []);
   });
 
-  // 2. مؤقت بومودورو المشترك (Pomodoro Focus Timer)
+  // 2. مؤقت بومودورو المشترك
   const pomoModal = $("pomo-modal");
   let pomoSelectedMinutes = 25;
   let pomoState = { running: false, endTime: 0, mode: "تركيز 📚" };
@@ -132,10 +132,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     const secs = String(totalSec % 60).padStart(2, "0");
     const formatted = `${mins}:${secs}`;
 
-    if (headerBadge) {
-      headerBadge.style.display = "inline";
-      headerBadge.textContent = formatted;
-    }
+    if (headerBadge) { headerBadge.style.display = "inline"; headerBadge.textContent = formatted; }
     if ($("pomo-mode-label")) $("pomo-mode-label").textContent = pomoState.mode;
     if ($("pomo-display")) $("pomo-display").textContent = formatted;
   }
@@ -246,19 +243,36 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     }
   });
 
-  // 5. يوتيوب والموسيقى
+  // 5. يوتيوب + وضع السينما لايف (Watch Party Cinema Mode)
   if ($("yt-btn")) $("yt-btn").onclick = async () => {
     const url = prompt("حط رابط فيديو يوتيوب:");
     const match = url?.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
     if (match) await setDoc(roomFeatureDoc("shared_video"), { videoId: match[1] });
   };
-  if ($("yt-close")) $("yt-close").onclick = () => setDoc(roomFeatureDoc("shared_video"), { videoId: null });
+  if ($("yt-close")) $("yt-close").onclick = () => {
+    document.body.classList.remove("cinema-mode");
+    setDoc(roomFeatureDoc("shared_video"), { videoId: null });
+  };
+  if ($("cinema-mode-btn")) $("cinema-mode-btn").onclick = () => {
+    const active = document.body.classList.toggle("cinema-mode");
+    $("cinema-mode-btn").textContent = active ? "🔙 تصغير الفيديو" : "🍿 وضع السينما";
+  };
+
   onSnapshot(roomFeatureDoc("shared_video"), (d) => {
     const bar = $("yt-bar"), frame = $("yt-frame");
-    if (d.exists() && d.data().videoId) { bar.style.display = "flex"; const s = `https://www.youtube.com/embed/${d.data().videoId}?autoplay=1`; if (frame.src !== s) frame.src = s; }
-    else { bar.style.display = "none"; frame.src = ""; }
+    if (d.exists() && d.data().videoId) {
+      bar.style.display = "flex";
+      const s = `https://www.youtube.com/embed/${d.data().videoId}?autoplay=1`;
+      if (frame.src !== s) frame.src = s;
+    } else {
+      bar.style.display = "none";
+      frame.src = "";
+      document.body.classList.remove("cinema-mode");
+      if ($("cinema-mode-btn")) $("cinema-mode-btn").textContent = "🍿 وضع السينما";
+    }
   });
 
+  // 6. الموسيقى
   if ($("music-btn")) $("music-btn").onclick = async () => {
     const url = prompt("رابط Spotify أو SoundCloud:");
     if (!url) return;
@@ -273,7 +287,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     else { bar.style.display = "none"; frame.src = ""; }
   });
 
-  // 6. المكالمات ومشاركة الشاشة (تدعم المكالمة الموجهة في الشات الخاص أو العامة للغرفة)
+  // 7. المكالمات ومشاركة الشاشة
   const rtcConfig = { iceServers: [{ urls: ["stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] };
   let peerConnection = null, localStream = null, remoteStream = null, screenStream = null, callTimer = null, callSec = 0;
 

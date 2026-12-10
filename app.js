@@ -40,6 +40,95 @@ let viewOnceMode = false;
 let livePeekEnabled = false;
 let myCustomStatus = localStorage.getItem("pulse_custom_status") || "🟢 متاح";
 
+// ==========================================
+// نظام الإشعارات الفورية المدمج (بدون برامج خارجية)
+// ==========================================
+let swRegistration = null;
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").then((reg) => {
+    swRegistration = reg;
+  }).catch(() => {});
+}
+
+function playPopSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.15);
+  } catch (e) {
+    notifySound.play().catch(() => {});
+  }
+}
+
+function sendNativeNotification(senderName, messageText, isSilent = false) {
+  if (isSilent) return;
+  if (localStorage.getItem("pulse_notif_enabled") !== "1") return;
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (document.visibilityState === "visible" && document.hasFocus()) return;
+
+  playPopSound();
+
+  const roomLabel = currentUser?.roomCode ? `غرفة ${currentUser.roomCode}` : "PulseChat";
+  const payload = {
+    type: "SHOW_NOTIF",
+    title: `💬 ${senderName} (${roomLabel})`,
+    body: messageText,
+    tag: `pulse-${currentUser?.roomCode || "general"}`,
+    url: window.location.href
+  };
+
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage(payload);
+  } else if (swRegistration) {
+    swRegistration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag,
+      vibrate: [200, 100, 200]
+    }).catch(() => {});
+  } else {
+    new Notification(payload.title, { body: payload.body });
+  }
+}
+
+async function enableNativeNotifications() {
+  if (!("Notification" in window)) {
+    alert("⚠️ متصفحك لا يدعم الإشعارات الفورية.");
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission === "granted") {
+    localStorage.setItem("pulse_notif_enabled", "1");
+    playPopSound();
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({
+        type: "SHOW_NOTIF",
+        title: "PulseChat Rooms 🔔",
+        body: "تم تفعيل الإشعارات الفورية بنجاح!",
+        tag: "pulse-test",
+        url: window.location.href
+      });
+    } else {
+      new Notification("PulseChat Rooms 🔔", { body: "تم تفعيل الإشعارات الفورية بنجاح!" });
+    }
+  } else {
+    alert("❌ تم رفض إذن الإشعارات. يمكنك تفعيله من إعدادات المتصفح للموقع.");
+  }
+}
+
+if ($("notif-btn")) {
+  $("notif-btn").onclick = () => enableNativeNotifications();
+}
+
 const roomDoc = () => doc(db, "rooms", currentUser.roomCode);
 const roomUsersCol = () => collection(db, "rooms", currentUser.roomCode, "users");
 const roomUserDoc = (uid) => doc(db, "rooms", currentUser.roomCode, "users", uid);
@@ -366,7 +455,6 @@ async function attemptLogin() {
         return;
       }
 
-      // 1. منع انتحال اسم الأدمن منشئ الغرفة
       if (rData.createdBy && rData.createdBy.toLowerCase() === name.toLowerCase() && rData.adminId !== accountId) {
         errEl.textContent = "⚠️ هذا الاسم محجوز للأدمن منشئ الغرفة! اختر اسماً آخر.";
         errEl.style.display = "block";
@@ -374,7 +462,6 @@ async function attemptLogin() {
         return;
       }
 
-      // 2. فحص جميع أعضاء الغرفة لمنع انتحال اسم أي عضو آخر
       const allUsersSnap = await getDocs(collection(db, "rooms", roomCode, "users"));
       let nameTakenByOther = false;
       allUsersSnap.forEach(uDoc => {
@@ -391,7 +478,6 @@ async function attemptLogin() {
         return;
       }
 
-      // 3. التحقق من قفل الغرفة
       const uCheck = await getDoc(doc(db, "rooms", roomCode, "users", accountId));
       if (rData.isLocked && rData.adminId !== accountId && !(uCheck.exists() && !uCheck.data().kicked)) {
         errEl.textContent = "🔒 الغرفة مقفولة من قِبل الأدمن!";
@@ -556,7 +642,6 @@ if (msgContainer) {
 if (scrollBottomBtn) scrollBottomBtn.onclick = () => { msgContainer.scrollTop = msgContainer.scrollHeight; clearUnread(); };
 window.addEventListener("focus", () => { if (isNearBottom()) clearUnread(); });
 
-// المشاهدة لمرة واحدة (View-Once)
 if ($("view-once-btn")) $("view-once-btn").onclick = () => {
   viewOnceMode = !viewOnceMode;
   $("view-once-btn").classList.toggle("active-toggle", viewOnceMode);
@@ -598,7 +683,6 @@ if ($("close-view-once-btn")) $("close-view-once-btn").onclick = async () => {
   }
 };
 
-// فتح رسالة مقفولة بكلمة سر إضافية (/secret)
 window.unlockSecretNote = async (btnEl, cipherB64) => {
   const pass = prompt("🔐 أدخل كلمة السر الإضافية لفتح هذه الرسالة:");
   if (!pass) return;
@@ -612,7 +696,6 @@ window.unlockSecretNote = async (btnEl, cipherB64) => {
   }
 };
 
-// احتفال الكونفيتي
 function triggerConfettiRain() {
   const emojis = ["🎉", "✨", "🔥", "❤️", "🎊", "🚀"];
   for (let i = 0; i < 24; i++) {
@@ -626,7 +709,6 @@ function triggerConfettiRain() {
   }
 }
 
-// رسائل طائرة في وضع السينما لايف
 function spawnDanmaku(senderName, text) {
   if (!document.body.classList.contains("cinema-mode")) return;
   const layer = $("cinema-danmaku-layer");
@@ -708,7 +790,6 @@ window.openReactMenu = (e, msgId) => {
   reactPopup.style.left = Math.min(window.innerWidth - 220, Math.max(10, e.clientX - 100)) + "px";
 };
 
-// قائمة تأثيرات الإرسال السرية (Spoiler / Confetti / Silent)
 const fxMenu = $("send-fx-menu");
 if ($("fx-menu-btn") && fxMenu) {
   $("fx-menu-btn").onclick = (e) => {
@@ -727,7 +808,6 @@ if ($("fx-menu-btn") && fxMenu) {
   });
 }
 
-// قائمة أوامر البوت (/)
 const slashMenu = $("slash-menu");
 slashMenu?.querySelectorAll(".slash-item").forEach(item => {
   item.onclick = () => {
@@ -742,6 +822,7 @@ document.addEventListener("click", () => {
   if (fxMenu) fxMenu.style.display = "none";
   if (slashMenu) slashMenu.style.display = "none";
 });
+
 const toolsDropdown = $("tools-dropdown");
 const attachMenu = $("attach-menu");
 
@@ -1098,9 +1179,16 @@ function subscribeToActiveMessages() {
           msgContainer.appendChild(newEl);
           if (initialDone && m.senderId !== currentUser.id && !m.isSystem) {
             if (m.fx === "confetti") triggerConfettiRain();
-            if (m.fx !== "silent") notifySound.play().catch(() => {});
+            if (m.fx !== "silent") playPopSound();
             const plainForCinema = await decryptText(m.text, activeKey);
             if (plainForCinema) spawnDanmaku(m.senderName, plainForCinema);
+
+            // إرسال إشعار فوري مدمج على الموبايل/المتصفح
+            const notifPreview = m.isViewOnce
+              ? "🔥 رسالة للعرض لمرة واحدة"
+              : (plainForCinema || (m.image ? "🖼️ صورة جديدة" : (m.audio ? "🎤 رسالة صوتية" : "📎 ملف مرفق")));
+            sendNativeNotification(m.senderName, notifPreview, m.fx === "silent");
+
             if (!wasAtBottom || document.hidden) { unreadCount++; updateUnreadUI(); }
           }
         }
@@ -1240,7 +1328,9 @@ function startChatListeners() {
               lastProcessedDmPings[senderId] = pingTs;
               if (activeDMUser?.id !== senderId) {
                 dmUnreadCounts[senderId] = (dmUnreadCounts[senderId] || 0) + 1;
-                notifySound.play().catch(() => {});
+                playPopSound();
+                const senderName = roomUsersMap[senderId]?.name || "عضو في الغرفة";
+                sendNativeNotification(senderName, "💬 أرسل لك رسالة خاصة جديدة", false);
                 updateUnreadUI();
               }
             }
@@ -1259,8 +1349,6 @@ function startChatListeners() {
 // ==========================================
 // 8. تفعيل PWA وزرار تثبيت التطبيق
 // ==========================================
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./firebase-messaging-sw.js").catch(() => {});
-
 let deferredInstallPrompt = null;
 const headerInstallBtn = $("install-app-btn"), loginInstallBtn = $("login-install-btn");
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);

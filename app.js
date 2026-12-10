@@ -944,3 +944,53 @@ function startChatListeners() {
 
   subscribeToActiveMessages();
 }
+
+// ==========================================
+// 8. تفعيل PWA وزرار تثبيت التطبيق (أندرويد / كمبيوتر / آيفون)
+// ==========================================
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./firebase-messaging-sw.js").catch(() => {});
+}
+
+let deferredInstallPrompt = null;
+const headerInstallBtn = $("install-app-btn");
+const loginInstallBtn = $("login-install-btn");
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+
+// إظهار الزر على آيفون إذا لم يكن التطبيق مثبتاً بالفعل
+if (isIOS && !isStandalone) {
+  if (headerInstallBtn) headerInstallBtn.style.display = "inline-flex";
+  if (loginInstallBtn) loginInstallBtn.style.display = "block";
+}
+
+// التقاط حدث التثبيت الرسمي في Chrome / Edge / Android
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (headerInstallBtn) headerInstallBtn.style.display = "inline-flex";
+  if (loginInstallBtn) loginInstallBtn.style.display = "block";
+});
+
+async function triggerAppInstall() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    if (outcome === "accepted") {
+      deferredInstallPrompt = null;
+      if (headerInstallBtn) headerInstallBtn.style.display = "none";
+      if (loginInstallBtn) loginInstallBtn.style.display = "none";
+    }
+  } else if (isIOS) {
+    alert("📲 لتثبيت التطبيق على آيفون/آيباد:\n1. اضغط على أيقونة المشاركة (⍗) في أسفل المتصفح.\n2. اختر 'إضافة إلى الصفحة الرئيسية' (Add to Home Screen).");
+  }
+}
+
+if (headerInstallBtn) headerInstallBtn.onclick = triggerAppInstall;
+if (loginInstallBtn) loginInstallBtn.onclick = triggerAppInstall;
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  if (headerInstallBtn) headerInstallBtn.style.display = "none";
+  if (loginInstallBtn) loginInstallBtn.style.display = "none";
+});

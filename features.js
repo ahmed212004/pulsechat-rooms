@@ -1,9 +1,9 @@
-// features.js - السبورة، الألعاب، المناسبات، والمكالمات
+// features.js - السبورة، الألعاب، المناسبات، بومودورو، والمكالمات
 import { collection, addDoc, setDoc, getDocs, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 
-export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert, getNtfyTopic, notifySound }) {
+export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert, getNtfyTopic, notifySound, getActiveDMUser }) {
   // 1. المناسبات والعد التنازلي
   let currentEventsList = [];
   const countdownModal = $("countdown-modal");
@@ -77,7 +77,82 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     renderEventsList(d.exists() && Array.isArray(d.data().events) ? d.data().events : []);
   });
 
-  // 2. لعبة XO لايف
+  // 2. مؤقت بومودورو المشترك (Pomodoro Focus Timer)
+  const pomoModal = $("pomo-modal");
+  let pomoSelectedMinutes = 25;
+  let pomoState = { running: false, endTime: 0, mode: "تركيز 📚" };
+  let pomoInterval = null;
+
+  if ($("pomo-header-btn") && pomoModal) $("pomo-header-btn").onclick = () => pomoModal.style.display = "flex";
+  if ($("close-pomo-btn") && pomoModal) $("close-pomo-btn").onclick = () => pomoModal.style.display = "none";
+
+  if ($("pomo-focus-btn")) $("pomo-focus-btn").onclick = () => {
+    pomoSelectedMinutes = 25;
+    if (!pomoState.running) $("pomo-display").textContent = "25:00";
+  };
+  if ($("pomo-break-btn")) $("pomo-break-btn").onclick = () => {
+    pomoSelectedMinutes = 5;
+    if (!pomoState.running) $("pomo-display").textContent = "05:00";
+  };
+
+  if ($("pomo-start-btn")) $("pomo-start-btn").onclick = async () => {
+    const modeName = pomoSelectedMinutes === 25 ? "جلسة تركيز 📚" : "وقت راحة ☕";
+    const endTime = Date.now() + pomoSelectedMinutes * 60 * 1000;
+    await setDoc(roomFeatureDoc("pomodoro"), { running: true, endTime, mode: modeName, startedBy: currentUser.name });
+    await sendSystemAlert(`⏱️ بدأ (${currentUser.name}) ${modeName} (${pomoSelectedMinutes} دقيقة)`);
+  };
+
+  if ($("pomo-stop-btn")) $("pomo-stop-btn").onclick = async () => {
+    await setDoc(roomFeatureDoc("pomodoro"), { running: false, endTime: 0, mode: "متوقف" });
+  };
+
+  function updatePomoUI() {
+    const headerBadge = $("header-pomo-badge");
+    if (!pomoState.running || !pomoState.endTime) {
+      clearInterval(pomoInterval);
+      if (headerBadge) headerBadge.style.display = "none";
+      if ($("pomo-mode-label")) $("pomo-mode-label").textContent = "جاهز للبدء";
+      if ($("pomo-display")) $("pomo-display").textContent = `${String(pomoSelectedMinutes).padStart(2, "0")}:00`;
+      return;
+    }
+
+    const remMs = pomoState.endTime - Date.now();
+    if (remMs <= 0) {
+      clearInterval(pomoInterval);
+      pomoState.running = false;
+      notifySound.play().catch(() => {});
+      if (headerBadge) headerBadge.style.display = "none";
+      if ($("pomo-mode-label")) $("pomo-mode-label").textContent = "🎉 انتهى الوقت!";
+      if ($("pomo-display")) $("pomo-display").textContent = "00:00";
+      return;
+    }
+
+    const totalSec = Math.ceil(remMs / 1000);
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const secs = String(totalSec % 60).padStart(2, "0");
+    const formatted = `${mins}:${secs}`;
+
+    if (headerBadge) {
+      headerBadge.style.display = "inline";
+      headerBadge.textContent = formatted;
+    }
+    if ($("pomo-mode-label")) $("pomo-mode-label").textContent = pomoState.mode;
+    if ($("pomo-display")) $("pomo-display").textContent = formatted;
+  }
+
+  onSnapshot(roomFeatureDoc("pomodoro"), (d) => {
+    clearInterval(pomoInterval);
+    if (d.exists() && d.data().running) {
+      pomoState = d.data();
+      updatePomoUI();
+      pomoInterval = setInterval(updatePomoUI, 1000);
+    } else {
+      pomoState = { running: false, endTime: 0, mode: "جاهز للبدء" };
+      updatePomoUI();
+    }
+  });
+
+  // 3. لعبة XO لايف
   const gameModal = $("game-modal");
   let xoState = { board: Array(9).fill(""), turn: "X", playerX: null, playerO: null, winner: null };
   if ($("game-btn") && gameModal) $("game-btn").onclick = () => gameModal.style.display = "flex";
@@ -125,7 +200,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     boardEl.innerHTML = xoState.board.map((c, i) => `<button type="button" class="xo-cell ${c.toLowerCase()}" onclick="playXOCell(${i})">${c}</button>`).join("");
   });
 
-  // 3. السبورة المشتركة
+  // 4. السبورة المشتركة
   const boardModal = $("board-modal"), canvas = $("shared-canvas"), ctx = canvas?.getContext("2d");
   if (ctx) { ctx.lineCap = "round"; ctx.lineWidth = 3; }
   let isDrawing = false, lastX = 0, lastY = 0, strokePoints = [], lastBoardTs = 0, lastClearTs = 0;
@@ -171,7 +246,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     }
   });
 
-  // 4. يوتيوب والموسيقى
+  // 5. يوتيوب والموسيقى
   if ($("yt-btn")) $("yt-btn").onclick = async () => {
     const url = prompt("حط رابط فيديو يوتيوب:");
     const match = url?.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
@@ -198,7 +273,7 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
     else { bar.style.display = "none"; frame.src = ""; }
   });
 
-  // 5. المكالمات ومشاركة الشاشة (WebRTC)
+  // 6. المكالمات ومشاركة الشاشة (تدعم المكالمة الموجهة في الشات الخاص أو العامة للغرفة)
   const rtcConfig = { iceServers: [{ urls: ["stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] };
   let peerConnection = null, localStream = null, remoteStream = null, screenStream = null, callTimer = null, callSec = 0;
 
@@ -246,8 +321,16 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
       createPC(ref, "callerCandidates");
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
-      await setDoc(ref, { status: "ringing", withVideo, callerId: currentUser.id, callerName: currentUser.name, offer: { type: offer.type, sdp: offer.sdp } });
-      $("call-status-text").textContent = `📡 جاري الرن...`;
+      const dmTarget = getActiveDMUser ? getActiveDMUser() : null;
+      await setDoc(ref, {
+        status: "ringing",
+        withVideo,
+        callerId: currentUser.id,
+        callerName: currentUser.name,
+        targetUserId: dmTarget ? dmTarget.id : null,
+        offer: { type: offer.type, sdp: offer.sdp }
+      });
+      $("call-status-text").textContent = dmTarget ? `📡 جاري الرن على ${dmTarget.name}...` : `📡 جاري الرن في الغرفة...`;
       $("accept-call-btn").style.display = "none";
       $("call-modal").style.display = "flex";
       onSnapshot(collection(ref, "calleeCandidates"), (s) => s.docChanges().forEach(c => { if (c.type === "added" && peerConnection) peerConnection.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(() => {}); }));
@@ -292,9 +375,10 @@ export function initRoomFeatures({ currentUser, roomFeatureDoc, sendSystemAlert,
   onSnapshot(roomFeatureDoc("active_call"), async (d) => {
     if (!d.exists()) return;
     const data = d.data();
-    if (data.status === "ringing" && data.callerId !== currentUser.id && !peerConnection) {
+    const isForMe = !data.targetUserId || data.targetUserId === currentUser.id;
+    if (data.status === "ringing" && data.callerId !== currentUser.id && isForMe && !peerConnection) {
       notifySound.play().catch(() => {});
-      $("call-status-text").textContent = `📲 ${data.callerName} يتصل بك...`;
+      $("call-status-text").textContent = data.targetUserId ? `📲 ${data.callerName} يتصل بك خاص...` : `📲 ${data.callerName} يتصل بالغرفة...`;
       $("video-grid").style.display = "none"; $("accept-call-btn").style.display = "flex"; $("call-modal").style.display = "flex";
       $("accept-call-btn").onclick = () => answerCall(data);
     } else if (data.status === "connected" && data.callerId === currentUser.id && peerConnection && !peerConnection.currentRemoteDescription) {

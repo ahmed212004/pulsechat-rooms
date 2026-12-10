@@ -1188,3 +1188,43 @@ body.in-dm-mode .input-bar {
 body.in-dm-mode .send-btn {
   background: #a855f7;
 }
+
+/* ==========================================
+   أزرار الخاص السريعة، البحث اللحظي، والتعديل
+   ========================================== */
+.back-public-btn {
+  background: rgba(56, 189, 248, 0.18) !important;
+  border-color: #38bdf8 !important;
+  color: #38bdf8 !important;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+}
+#chat-search-input {
+  flex: 1;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  outline: none;
+}
+#chat-search-input:focus {
+  border-color: var(--accent);
+}
+
+.edited-tag {
+  font-size: 10px;
+  opacity: 0.7;
+  font-style: italic;
+  margin-left: 4px;
+}

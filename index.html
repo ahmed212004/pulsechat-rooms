@@ -127,6 +127,26 @@
     </div>
   </div>
 
+  <!-- نافذة مؤقت بومودورو المشترك -->
+  <div id="pomo-modal">
+    <div class="modal-card" style="max-width: 340px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; color: var(--accent);">⏱️ مؤقت التركيز المشترك</h3>
+        <button type="button" class="pill-btn" id="close-pomo-btn" style="color:#f87171;">✕</button>
+      </div>
+      <div id="pomo-mode-label" style="font-size: 13px; color: #38bdf8; font-weight: 700; margin-bottom: 6px;">جاهز للبدء</div>
+      <div id="pomo-display" style="font-size: 42px; font-weight: 700; letter-spacing: 2px; margin: 10px 0; color: var(--text-main);">25:00</div>
+      <div style="display: flex; gap: 6px; justify-content: center; margin-bottom: 12px;">
+        <button type="button" class="pill-btn" id="pomo-focus-btn">📚 تركيز (25د)</button>
+        <button type="button" class="pill-btn" id="pomo-break-btn">☕ راحة (5د)</button>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button type="button" class="btn-primary" id="pomo-start-btn" style="margin:0; padding: 8px;">▶️ تشغيل للغرفة</button>
+        <button type="button" class="pill-btn" id="pomo-stop-btn" style="padding: 8px 14px; color:#f87171;">⏹️ إيقاف</button>
+      </div>
+    </div>
+  </div>
+
   <!-- نافذة لعبة XO لايف -->
   <div id="game-modal">
     <div class="modal-card" style="max-width: 340px;">
@@ -259,17 +279,20 @@
       <div class="chat-header">
         <div class="header-left">
           <button type="button" class="pill-btn mobile-only" id="open-sidebar">👥 <span id="mob-online-badge">0</span></button>
+          <button type="button" class="pill-btn back-public-btn" id="header-back-public-btn" style="display:none;" title="العودة للشات العام للغرفة">⬅ عام</button>
           <div class="avatar" id="header-my-avatar" style="background: var(--accent); width: 36px; height: 36px; cursor: pointer;" title="تغيير صورتك">
             <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M8 20H13L16 12L22 28L25 20H32" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
           <div class="chat-header-info">
-            <h3>غرفة: <span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator" title="حالة الغرفة"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
+            <h3><span id="header-room-title" style="color:var(--accent);">---</span> <span id="lock-indicator" title="حالة الغرفة"></span> <span class="msg-count-pill" id="header-msg-count">0 رسالة</span></h3>
             <span id="status-subtitle">● جاري الاتصال...</span>
           </div>
         </div>
         <div class="header-actions">
+          <button type="button" class="pill-btn" id="pomo-header-btn" title="مؤقت التركيز بومودورو">⏱️ <span id="header-pomo-badge" style="display:none; font-weight:700; color:#38bdf8;">25:00</span></button>
+          <button type="button" class="pill-btn" id="search-toggle-btn" title="بحث سريع في الشات">🔍</button>
           <button type="button" class="pill-btn" id="install-app-btn" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="تثبيت كتطبيق">📲</button>
           <button type="button" class="pill-btn" id="copy-link-header-btn" title="نسخ رابط الغرفة">🔗</button>
           <button type="button" class="pill-btn" id="notif-btn" title="تفعيل الإشعارات">🔔</button>
@@ -283,6 +306,13 @@
           <button type="button" class="pill-btn" id="theme-toggle" title="تغيير الثيم">🎨</button>
           <button type="button" class="pill-btn" id="logout-btn" style="color: #f87171;">خروج</button>
         </div>
+      </div>
+
+      <!-- شريط البحث اللحظي في الشات -->
+      <div id="search-bar" style="display:none;">
+        <input type="text" id="chat-search-input" placeholder="🔍 ابحث في رسائل المحادثة الحالية..." autocomplete="off">
+        <span id="search-count-badge" style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></span>
+        <button type="button" id="close-search-btn" class="unpin-btn" title="إغلاق البحث">✕</button>
       </div>
 
       <!-- شريط تنبيه وضع الحماية أو التدمير الذاتي -->
@@ -313,6 +343,7 @@
         <span id="unread-badge">0</span>
       </button>
 
+      <!-- معاينة الرد أو التعديل -->
       <div id="reply-preview">
         <div>
           <strong id="reply-to-name" style="color: var(--accent); display: block; font-size: 12px;"></strong>

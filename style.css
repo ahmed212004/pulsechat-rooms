@@ -1609,29 +1609,72 @@ body.cinema-mode #cinema-danmaku-layer {
   text-overflow: ellipsis !important;
 }
 
-/* إخفاء شارة عدد الرسائل والأفاتار الصغير في الهيدر على شاشات الموبايل الضيقة لتوفير مساحة للاسم */
-@media (max-width: 480px) {
-  #header-my-avatar,
-  #header-msg-count {
-    display: none !important;
-  }
+/* إبقاء كل عناصر الهيدر ظاهرة مع إزاحة الأزرار لليسار ومنع التراكب */
+.chat-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+  position: relative !important;
 }
 
-.header-actions {
-  position: static !important;
+.header-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.chat-header-info {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.chat-header-info h3 {
   display: flex !important;
   align-items: center !important;
   gap: 4px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#header-my-avatar {
+  width: 30px !important;
+  height: 30px !important;
+  flex-shrink: 0 !important;
+}
+
+#header-msg-count {
+  font-size: 10px !important;
+  padding: 2px 5px !important;
+  flex-shrink: 0 !important;
+}
+
+/* إزاحة الأزرار الأربعة لليسار وإلغاء التموضع المطلق */
+.header-actions {
+  position: static !important;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  transform: none !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  margin-right: auto !important;
   flex-shrink: 0 !important;
 }
 
 .header-actions .pill-btn {
   position: static !important;
-  width: 34px !important;
-  height: 34px !important;
+  width: 30px !important;
+  height: 30px !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 14px !important;
+  font-size: 13px !important;
 }

@@ -632,6 +632,33 @@ function updateUnreadUI() {
 }
 
 function clearUnread() { if (unreadCount > 0) { unreadCount = 0; updateUnreadUI(); } }
+// تعليم جميع الرسائل غير المقروءة كـ "تمت المشاهدة ✓✓" فور العودة للتطبيق
+function markAllAsSeen() {
+  if (!currentUser || document.hidden) return;
+  Object.entries(messagesCache).forEach(([id, m]) => {
+    if (!m.isSystem && m.senderId !== currentUser.id && !m.seenBy?.[currentUser.id]) {
+      updateDoc(getActiveMsgDoc(id), {
+        [`seenBy.${currentUser.id}`]: {
+          name: currentUser.name,
+          avatar: currentUser.avatar,
+          at: Date.now()
+        }
+      }).catch(() => {});
+    }
+  });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    markAllAsSeen();
+    if (isNearBottom()) clearUnread();
+  }
+});
+
+window.addEventListener("focus", () => {
+  markAllAsSeen();
+  if (isNearBottom()) clearUnread();
+});
 
 if (msgContainer) {
   msgContainer.addEventListener("scroll", () => {

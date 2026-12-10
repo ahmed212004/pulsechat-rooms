@@ -35,7 +35,7 @@ let roomGeneralUnread = 0;
 let replyToData = null;
 let editingMsgId = null;
 
-// حالات الميزات الجديدة (View-Once, Live Peek, Custom Status)
+// حالات الميزات المتقدمة (View-Once, Live Peek, Custom Status)
 let viewOnceMode = false;
 let livePeekEnabled = false;
 let myCustomStatus = localStorage.getItem("pulse_custom_status") || "🟢 متاح";
@@ -55,8 +55,56 @@ const getActiveMsgDoc = (mid) => activeDMUser
   : doc(db, "rooms", currentUser.roomCode, "messages", mid);
 
 // ==========================================
-// 1. الغرف الأخيرة & رابط الدعوة
+// 1. غرفي التي أنشأتها + الغرف الأخيرة + رابط الدعوة
 // ==========================================
+function saveCreatedRoom(roomObj) {
+  let list = JSON.parse(localStorage.getItem("pulse_created_rooms") || "[]");
+  list = list.filter(r => r.roomCode !== roomObj.roomCode);
+  list.unshift({
+    roomCode: roomObj.roomCode,
+    roomPasscode: roomObj.roomPasscode,
+    name: roomObj.name,
+    createdAt: new Date().toLocaleDateString("ar-EG")
+  });
+  localStorage.setItem("pulse_created_rooms", JSON.stringify(list));
+}
+
+function renderCreatedRooms() {
+  const box = $("my-created-rooms-box"), listEl = $("my-created-rooms-list");
+  if (!box || !listEl) return;
+  const list = JSON.parse(localStorage.getItem("pulse_created_rooms") || "[]");
+  if (!list.length) { box.style.display = "none"; return; }
+  box.style.display = "block";
+  listEl.innerHTML = list.map((r, idx) => `
+    <div class="created-room-item" onclick="quickJoinCreated(${idx})">
+      <div>
+        <span class="recent-room-code" style="color:#fbbf24;">👑 ${r.roomCode}</span>
+        <span class="recent-room-user"> (${r.name})</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span style="font-size:11.5px; color:#fbbf24; font-weight:700;">دخول ⬅</span>
+        <button type="button" class="del-saved-room" onclick="event.stopPropagation(); removeCreatedRoom(${idx})" title="إزالة من القائمة">✕</button>
+      </div>
+    </div>`).join("");
+}
+
+window.quickJoinCreated = (idx) => {
+  const item = JSON.parse(localStorage.getItem("pulse_created_rooms") || "[]")[idx];
+  if (!item) return;
+  $("username-input").value = item.name;
+  $("room-code-input").value = item.roomCode;
+  $("passcode-input").value = item.roomPasscode;
+  attemptLogin();
+};
+
+window.removeCreatedRoom = (idx) => {
+  let list = JSON.parse(localStorage.getItem("pulse_created_rooms") || "[]");
+  list.splice(idx, 1);
+  localStorage.setItem("pulse_created_rooms", JSON.stringify(list));
+  renderCreatedRooms();
+  renderRecentRooms();
+};
+
 function saveRecentRoom(roomObj) {
   let list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
   list = list.filter(r => r.roomCode !== roomObj.roomCode);
@@ -67,24 +115,27 @@ function saveRecentRoom(roomObj) {
 function renderRecentRooms() {
   const box = $("recent-rooms-box"), listEl = $("recent-rooms-list");
   if (!box || !listEl) return;
-  const list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]");
+  const createdCodes = new Set(JSON.parse(localStorage.getItem("pulse_created_rooms") || "[]").map(c => c.roomCode));
+  const list = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]").filter(r => !createdCodes.has(r.roomCode));
   if (!list.length) { box.style.display = "none"; return; }
   box.style.display = "block";
-  listEl.innerHTML = list.map((r, idx) => `
-    <div class="recent-room-item" onclick="quickJoinRecent(${idx})">
+  listEl.innerHTML = list.map((r) => `
+    <div class="recent-room-item" onclick="quickJoinRecentByCode('${r.roomCode}')">
       <div><span class="recent-room-code">🔐 ${r.roomCode}</span><span class="recent-room-user"> (${r.name})</span></div>
       <span style="font-size:12px; color:var(--accent);">دخول ⬅</span>
     </div>`).join("");
 }
 
-window.quickJoinRecent = (idx) => {
-  const item = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]")[idx];
+window.quickJoinRecentByCode = (code) => {
+  const item = JSON.parse(localStorage.getItem("pulse_recent_rooms") || "[]").find(r => r.roomCode === code);
   if (!item) return;
   $("username-input").value = item.name;
   $("room-code-input").value = item.roomCode;
   $("passcode-input").value = item.roomPasscode;
   attemptLogin();
 };
+
+renderCreatedRooms();
 renderRecentRooms();
 
 const invitedRoom = new URLSearchParams(window.location.search).get("room");
@@ -149,8 +200,26 @@ if ($("save-avatar-btn")) $("save-avatar-btn").onclick = async () => {
 };
 
 // ==========================================
-// 3. إدارة الغرفة، الحالة الشخصية، والبث الحي للكتابة
+// 3. إدارة الغرفة، الحالة الشخصية، البصمة السرية، والبث الحي للكتابة
 // ==========================================
+function getDeviceSecret() {
+  let secret = localStorage.getItem("pulse_device_secret");
+  if (!secret) {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    secret = Array.from(arr).map(b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("pulse_device_secret", secret);
+  }
+  return secret;
+}
+
+async function generateSecureAccountId(name) {
+  const raw = `${name.toLowerCase()}::${getDeviceSecret()}`;
+  const hashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  const shortHash = Array.from(new Uint8Array(hashBuf)).slice(0, 10).map(b => b.toString(16).padStart(2, "0")).join("");
+  return "usr_" + shortHash;
+}
+
 const updatePresence = async (isTyping = false, liveDraftEnc = "") => {
   if (!currentUser) return;
   setDoc(roomUserDoc(currentUser.id), {
@@ -269,25 +338,6 @@ async function initUserSession(user) {
 
 if (currentUser?.roomCode && currentUser?.roomPasscode) initUserSession(currentUser);
 
-// توليد أو استرجاع بصمة الجهاز السرية لمنع انتحال الشخصية أو سرقة صلاحيات الأدمن
-function getDeviceSecret() {
-  let secret = localStorage.getItem("pulse_device_secret");
-  if (!secret) {
-    const arr = new Uint8Array(16);
-    crypto.getRandomValues(arr);
-    secret = Array.from(arr).map(b => b.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem("pulse_device_secret", secret);
-  }
-  return secret;
-}
-
-async function generateSecureAccountId(name) {
-  const raw = `${name.toLowerCase()}::${getDeviceSecret()}`;
-  const hashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
-  const shortHash = Array.from(new Uint8Array(hashBuf)).slice(0, 10).map(b => b.toString(16).padStart(2, "0")).join("");
-  return "usr_" + shortHash;
-}
-
 async function attemptLogin() {
   const name = $("username-input").value.trim();
   const roomCode = $("room-code-input").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
@@ -316,7 +366,7 @@ async function attemptLogin() {
         return;
       }
 
-      // منع أي عضو آخر من انتحال اسم الأدمن الحقيقي
+      // 1. منع انتحال اسم الأدمن منشئ الغرفة
       if (rData.createdBy && rData.createdBy.toLowerCase() === name.toLowerCase() && rData.adminId !== accountId) {
         errEl.textContent = "⚠️ هذا الاسم محجوز للأدمن منشئ الغرفة! اختر اسماً آخر.";
         errEl.style.display = "block";
@@ -324,12 +374,34 @@ async function attemptLogin() {
         return;
       }
 
+      // 2. فحص جميع أعضاء الغرفة لمنع انتحال اسم أي عضو آخر
+      const allUsersSnap = await getDocs(collection(db, "rooms", roomCode, "users"));
+      let nameTakenByOther = false;
+      allUsersSnap.forEach(uDoc => {
+        const uData = uDoc.data();
+        if (uData.name && uData.name.toLowerCase() === name.toLowerCase() && uDoc.id !== accountId) {
+          nameTakenByOther = true;
+        }
+      });
+
+      if (nameTakenByOther) {
+        errEl.textContent = `⚠️ الاسم "${name}" مستخدم بالفعل من عضو آخر في الغرفة! اختر اسماً مختلفاً.`;
+        errEl.style.display = "block";
+        btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
+        return;
+      }
+
+      // 3. التحقق من قفل الغرفة
       const uCheck = await getDoc(doc(db, "rooms", roomCode, "users", accountId));
       if (rData.isLocked && rData.adminId !== accountId && !(uCheck.exists() && !uCheck.data().kicked)) {
         errEl.textContent = "🔒 الغرفة مقفولة من قِبل الأدمن!";
         errEl.style.display = "block";
         btn.disabled = false; btn.textContent = "دخول / إنشاء الغرفة 🔐";
         return;
+      }
+
+      if (rData.adminId === accountId) {
+        saveCreatedRoom({ roomCode, roomPasscode: roomPass, name });
       }
     } else {
       await setDoc(rRef, {
@@ -342,6 +414,7 @@ async function attemptLogin() {
         ttlSeconds: 0,
         createdAt: serverTimestamp()
       });
+      saveCreatedRoom({ roomCode, roomPasscode: roomPass, name });
     }
 
     const uRef = doc(db, "rooms", roomCode, "users", accountId);
@@ -1039,7 +1112,6 @@ async function renderUsersSidebar() {
       const isMe = uid === currentUser.id;
       if (!activeDMUser && u.isTyping && !isMe) typingUsers.push(u.name);
 
-      // فحص البث الحي للكتابة (Live Peek)
       if (!isMe && u.livePeekText) {
         if (!activeDMUser && u.livePeekTarget === "PUBLIC") {
           const decLive = await decryptText(u.livePeekText);

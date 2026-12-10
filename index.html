@@ -54,6 +54,12 @@
       <input type="password" id="passcode-input" class="login-input" placeholder="كلمة سر الغرفة (مفتاح التشفير) 🔑" autocomplete="off">
       <div id="login-error"></div>
       <button type="button" class="btn-primary" id="join-btn">دخول / إنشاء الغرفة 🔐</button>
+
+      <!-- قائمة الغرف الأخيرة -->
+      <div id="recent-rooms-box" style="display:none; margin-top: 14px; text-align: right;">
+        <div style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px;">🕒 غرفك الأخيرة (اضغط للدخول السريع):</div>
+        <div id="recent-rooms-list" class="recent-rooms-list"></div>
+      </div>
     </div>
   </div>
 
@@ -203,7 +209,7 @@
         <button type="button" id="share-room-btn" class="btn-primary" style="padding:7px; font-size:12.5px; margin:0;">🔗 نسخ رابط الدعوة للغرفة</button>
       </div>
 
-      <!-- لوحة تحكم الأدمن (تظهر لمنشئ الغرفة فقط) -->
+      <!-- لوحة تحكم الأدمن -->
       <div class="admin-box" id="admin-panel" style="display:none;">
         <div class="admin-title">👑 لوحة تحكم الأدمن</div>
         <div class="admin-grid">
@@ -282,6 +288,12 @@
       <!-- شريط تنبيه وضع الحماية أو التدمير الذاتي -->
       <div id="security-banner" style="display:none;"></div>
 
+      <!-- شريط الرسالة المثبتة -->
+      <div id="pinned-banner" style="display:none;">
+        <div id="pinned-content" class="pinned-text">📌 ...</div>
+        <button type="button" id="unpin-btn" class="unpin-btn" title="إلغاء التثبيت">✕</button>
+      </div>
+
       <!-- شريط يوتيوب -->
       <div id="yt-bar">
         <button type="button" class="yt-close" id="yt-close">✕ إغلاق الفيديو</button>
@@ -316,8 +328,10 @@
 
       <form class="input-bar" id="chat-form" onsubmit="return false;">
         <button type="button" class="icon-btn" id="emoji-btn">😊</button>
-        <button type="button" class="icon-btn" id="img-btn">🖼️</button>
+        <button type="button" class="icon-btn" id="img-btn" title="إرسال صورة">🖼️</button>
         <input type="file" id="img-input" accept="image/*" style="display: none;">
+        <button type="button" class="icon-btn" id="file-btn" title="إرسال ملف (PDF / ZIP / مستند)">📎</button>
+        <input type="file" id="file-input" style="display: none;">
         <input type="text" id="msg-input" placeholder="اكتب رسالة مشفرة..." autocomplete="off">
         <button type="button" class="icon-btn" id="mic-btn" title="تسجيل ريكورد">🎤</button>
         <button type="submit" class="send-btn" id="send-msg-btn">➤</button>

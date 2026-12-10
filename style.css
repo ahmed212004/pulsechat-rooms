@@ -1719,3 +1719,8 @@ body.cinema-mode #cinema-danmaku-layer {
   flex: none !important;
   overflow-y: auto !important;
 }
+/* إخفاء واجهة الشات والهيدر إجبارياً طالما المستخدم في شاشة الدخول */
+body:not(.in-room) #app-layout,
+body:not(.in-room) .chat-header {
+  display: none !important;
+}

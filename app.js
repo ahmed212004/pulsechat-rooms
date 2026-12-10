@@ -42,6 +42,10 @@ let viewOnceMode = false;
 let livePeekEnabled = false;
 let myCustomStatus = localStorage.getItem("pulse_custom_status") || "🟢 متاح";
 
+// ضمان إخفاء الهيدر وواجهة الشات مبدئياً عند تحميل الصفحة
+document.body.classList.remove("in-room");
+if ($("app-layout")) $("app-layout").style.display = "none";
+
 // ==========================================
 // نظام الإشعارات الفورية (Web Push + Service Worker)
 // ==========================================
@@ -424,6 +428,7 @@ async function initUserSession(user) {
   await deriveEncryptionKey(user.roomCode, user.roomPasscode);
   saveRecentRoom(user);
   userAvatarsMap[user.id] = user.avatar;
+  document.body.classList.add("in-room");
   $("login-screen").style.display = "none";
   $("app-layout").style.display = "flex";
   $("my-name").textContent = user.name;
@@ -549,6 +554,7 @@ if ($("join-btn")) $("join-btn").onclick = attemptLogin;
 if ($("passcode-input")) $("passcode-input").addEventListener("keypress", (e) => { if (e.key === "Enter") attemptLogin(); });
 if ($("logout-btn")) $("logout-btn").onclick = async () => {
   if (currentUser) await setDoc(roomUserDoc(currentUser.id), { lastActive: 0, isTyping: false, dmTypingTo: "", livePeekText: "" }, { merge: true });
+  document.body.classList.remove("in-room");
   localStorage.removeItem("pulse_rooms_user");
   window.location.href = window.location.pathname;
 };
@@ -651,7 +657,6 @@ function updateUnreadUI() {
 
 function clearUnread() { if (unreadCount > 0) { unreadCount = 0; updateUnreadUI(); } }
 
-// تعليم جميع الرسائل غير المقروءة بـ ✓✓ فور العودة للتطبيق
 function markAllAsSeen() {
   if (!currentUser || document.hidden) return;
   Object.entries(messagesCache).forEach(([id, m]) => {
@@ -1059,7 +1064,6 @@ async function sendMessage(text, image = null, audio = null, file = null, fxType
     }, { merge: true });
   }
 
-  // إرسال إشعار Push في الخلفية لباقي الأعضاء حتى لو التطبيق مقفول من Recent Apps
   if (fxType !== "silent") {
     const targets = activeDMUser
       ? [roomUsersMap[activeDMUser.id]?.pushSub].filter(Boolean)
@@ -1280,7 +1284,6 @@ async function renderUsersSidebar() {
   let typingUsers = [];
   let livePeekLine = "";
 
-  // تقسيم الأعضاء إلى أونلاين وأوفلاين
   const onlineMembers = [];
   const offlineMembers = [];
 
@@ -1302,7 +1305,6 @@ async function renderUsersSidebar() {
     </button>
   `;
 
-  // دالة مساعدة لرسم كارت العضو (سواء أونلاين أو أوفلاين)
   const buildMemberCard = async ([uid, u], isOnline) => {
     const isMe = uid === currentUser.id;
     if (isOnline && !activeDMUser && u.isTyping && !isMe) typingUsers.push(u.name);
@@ -1343,7 +1345,6 @@ async function renderUsersSidebar() {
       </div>`;
   };
 
-  // عرض الأعضاء الأونلاين أولاً
   if (onlineMembers.length > 0) {
     html += `<div style="font-size:11px; color:#22c55e; font-weight:700; margin:8px 4px 4px;">🟢 متواجدون الآن (${onlineMembers.length})</div>`;
     for (const member of onlineMembers) {
@@ -1351,7 +1352,6 @@ async function renderUsersSidebar() {
     }
   }
 
-  // عرض الأعضاء الأوفلاين تحتهم
   if (offlineMembers.length > 0) {
     html += `<div style="font-size:11px; color:#94a3b8; font-weight:700; margin:12px 4px 4px;">⚫ أوفلاين (${offlineMembers.length})</div>`;
     for (const member of offlineMembers) {
@@ -1427,7 +1427,7 @@ function startChatListeners() {
     snap.forEach(d => {
       const u = d.data();
       if (d.id === currentUser.id) {
-        if (u.kicked) { alert("🚫 تم استبعادك من الغرفة."); localStorage.removeItem("pulse_rooms_user"); window.location.href = window.location.pathname; return; }
+        if (u.kicked) { alert("🚫 تم استبعادك من الغرفة."); document.body.classList.remove("in-room"); localStorage.removeItem("pulse_rooms_user"); window.location.href = window.location.pathname; return; }
         if (u.dmPing) {
           Object.entries(u.dmPing).forEach(([senderId, pingTs]) => {
             if (!lastProcessedDmPings[senderId]) lastProcessedDmPings[senderId] = pingTs;
